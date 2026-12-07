@@ -1,2 +1,60 @@
 # assembly-language
-Assembly Programming for x86_64, AArch64, and RISC-V Architectures
+
+Multi-architecture assembly and compiler-intrinsic study sources for **x86_64**, **AArch64**, and **RISC-V** (`RV32` and `RV64`). Built on the same CMake + Ninja architecture and flag-probing discipline as [`c-programming`](https://github.com/yugeun-song/c-programming), extended for standalone GNU Assembler (`.S`) modules, ISA extension probing, and freestanding (`-nostdlib`) binaries.
+
+## Quick start
+
+Build and run the example for your host preset on Linux, BSD, or Windows. On Windows, use
+`.\build.ps1` in place of `./build.sh`. On macOS, choose a cross preset or build in a guest.
+
+```sh
+./build.sh -h
+./build.sh check
+```
+
+The Debug profile keeps symbols for stepping through assembly. Sanitize needs target
+sanitizer runtimes. Release enables optimization and the hardening flags supported by the
+toolchain.
+
+`.S` files receive the config flags without C-only `-fkeep-*`, `-fno-builtin`, or
+`-ffp-contract`. `OPTIMIZED` adds `-O2` in all modes, `NO_GPROF` omits `-pg`, and
+`NOSTDLIB` builds freestanding static binaries (`-ffreestanding -nostdlib -static`).
+
+## Layout
+
+Sources are grouped by architecture (and bit-width on RISC-V), then by topic:
+
+| Path | Contents |
+|---|---|
+| `common/` | `linkage.h` (cross-platform `.S` symbol/note macros) and `intrinsics/` (portable GCC/Clang builtins) |
+| `x86_64/`, `aarch64/`, `riscv/rv32/`, `riscv/rv64/` | `abi/standalone_main.S` for ELF targets and Windows x64 |
+| `docs/` | Build, target, QEMU, and source references |
+| `CMakeLists.txt`, `CMakePresets.json` | program registry and multi-OS/arch presets |
+| `build.cmake`, `build.sh`, `build.ps1`, `cmake/`, `containers/` | shared CMake build driver, target probes, flag tables, runners, and container images (shared with `c-programming`) |
+| `scripts/` | `audit-binaries.py`, `check-asm.py`, `check-column-limit.py`, `target-info.py`, `probe-targets.sh`, `verify-targets.sh`, `verify-bsd-kvm.sh` |
+
+Built binaries land in `bin/<preset>-<mode>/<arch>/<topic>/` and intermediates in `build/<preset>/`.
+
+[Reserved example paths](docs/examples/reserved-paths.md) lists topics and file names to use
+when adding examples.
+
+## Documentation
+
+| Topic | Reference |
+|---|---|
+| Presets and supported OS and architecture combinations | [Targets](docs/targets.md) |
+| Build profiles, commands, and verification | [Build and run](docs/building/commands.md) |
+| Compilers, libc, sysroots, assemblers, and linkers | [Selecting the toolchain](docs/building/toolchains.md) |
+| Cross-architecture runs and symbol debugging with GDB or LLDB | [QEMU user mode](docs/qemu/user-mode.md) |
+| Guests, OpenSBI, and kernel debugging | [Full-system QEMU](docs/qemu/system-mode.md) |
+| C and assembly style, including intrinsic annotations | [Coding style](docs/coding-style.md) |
+| RISC-V ISA, ABI, virtual memory, and profiles | [RISC-V naming](docs/riscv-naming.md) |
+
+## Adding a program
+
+Register every program explicitly in `CMakeLists.txt` (nothing is globbed). Cross-architecture pairs share matching topic paths and filenames.
+
+```cmake
+add_program(common/intrinsics/bit_builtins.c)
+add_program(riscv/rv32/abi/standalone_main.S)
+```

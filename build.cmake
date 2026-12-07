@@ -1,0 +1,1785 @@
+cmake_minimum_required(VERSION 3.21)
+
+# Stops the script with "error: <text>" for a user error, such as a wrong argument, a missing
+# tool or a failed build: the text says what is wrong, so the call stack that
+# message(FATAL_ERROR) prints would only hide it. CMake before 3.29 has no cmake_language(EXIT),
+# so there the text goes through FATAL_ERROR. Internal errors of this script keep
+# message(FATAL_ERROR "internal error: ..."), whose call stack shows where they happened.
+function(fail text)
+    if(CMAKE_VERSION VERSION_LESS 3.29)
+        message(FATAL_ERROR "${text}")
+    endif()
+    message(NOTICE "error: ${text}")
+    cmake_language(EXIT 1)
+endfunction()
+
+set(ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}")
+get_filename_component(ROOT_NAME "${ROOT_DIR}" NAME)
+
+cmake_host_system_information(RESULT host_os QUERY OS_NAME)
+cmake_host_system_information(RESULT host_arch QUERY OS_PLATFORM)
+string(TOLOWER "${host_arch}" host_arch)
+string(TOLOWER "${host_os}" host_os_lower)
+if(host_os_lower STREQUAL "darwin")
+    set(host_os_lower macos)
+endif()
+if(host_arch STREQUAL "amd64" OR host_arch STREQUAL "x64")
+    set(host_arch x86_64)
+elseif(host_arch STREQUAL "arm64" OR host_arch STREQUAL "evbarm64")
+    set(host_arch aarch64)
+endif()
+if(host_os STREQUAL "Linux")
+    set(DEFAULT_PRESET ${host_arch}-linux-gcc)
+elseif(host_os STREQUAL "FreeBSD")
+    set(DEFAULT_PRESET ${host_arch}-freebsd-clang)
+elseif(host_os STREQUAL "OpenBSD")
+    set(DEFAULT_PRESET ${host_arch}-openbsd-clang)
+elseif(host_os STREQUAL "NetBSD")
+    set(DEFAULT_PRESET ${host_arch}-netbsd-gcc)
+elseif(host_os STREQUAL "Darwin")
+    set(DEFAULT_PRESET ${host_arch}-linux-clang)
+elseif(host_os STREQUAL "Windows")
+    set(DEFAULT_PRESET x86_64-windows-clang)
+else()
+    fail("unsupported host '${host_os}'; build on Linux, FreeBSD, OpenBSD, NetBSD, macOS, Windows")
+endif()
+
+include("${ROOT_DIR}/cmake/presets.cmake")
+include("${ROOT_DIR}/cmake/runner.cmake")
+include("${ROOT_DIR}/cmake/diagnose.cmake")
+include("${ROOT_DIR}/cmake/doctor.cmake")
+include("${ROOT_DIR}/cmake/container.cmake")
+
+set(CONFIGS Debug Sanitize Release)
+string(TOLOWER "${CONFIGS}" config_words)
+set(COMMANDS
+    all
+    ${config_words}
+    run
+    debugger
+    qemu-system
+    index
+    compdb
+    clean-index
+    clean
+    distclean
+    unused
+    format
+    format-check
+    check-column-limit
+    list
+    check-asm
+    check-agents
+    info
+    disasm
+    audit
+    check
+    tidy
+    clangd-check
+    doctor
+)
+set(INDEX_FILES compile_commands.json tags cscope.files cscope.out cscope.in.out cscope.po.out)
+set(TOOL_OUTPUTS
+    gmon.out
+    perf.data
+    perf.data.old
+    uftrace.data
+    uftrace.data.old
+    core
+    "core.[0-9]*"
+    "vgcore.[0-9]*"
+    "callgrind.out.[0-9]*"
+    "cachegrind.out.[0-9]*"
+    "massif.out.[0-9]*"
+    "helgrind.out.[0-9]*"
+    "drd.out.[0-9]*"
+    .cache
+)
+set(VARIABLES
+    PROFILE
+    SANITIZE
+    CC
+    TRIPLE
+    SYSROOT
+    LIBC
+    AS
+    BINUTILS
+    LD
+    MARCH
+    CFLAGS
+    ASMFLAGS
+    LDFLAGS
+    LTO
+    CRT
+    VCTOOLS
+    VCTOOLS_VERSION
+    WINSDK
+    WINSDK_VERSION
+    TARGET
+    ARGS
+    DEBUGGER
+    RUNNER
+    GDB_SOCKET
+    QEMU_USER
+    QEMU_SYSROOT
+    QEMU_ACCEL
+    QEMU_VIRT
+    QEMU_MACHINE
+    QEMU_CPU
+    QEMU_MEMORY
+    QEMU_GRAPHICS
+    QEMU_SSH_PORT
+    KERNEL
+    FIRMWARE
+    DISK
+    INITRD
+    KERNEL_ARGS
+    JOBS
+    WSL
+    WSL_DIR
+    CONTAINER
+    CONTAINER_ARCH
+)
+# Variables that may be given without a value.
+set(EMPTY_VARIABLES CFLAGS ASMFLAGS LDFLAGS ARGS KERNEL_ARGS WSL CONTAINER)
+set(WINDOWS_VARIABLES CRT VCTOOLS VCTOOLS_VERSION WINSDK WINSDK_VERSION)
+# Commands that write files for this checkout, which a copy in WSL or in a container cannot do.
+# The files that they would write there name the paths of the copy, so they stay unusable here.
+set(LOCAL_COMMANDS format index compdb clean-index)
+set(CRT_dynamic "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+set(CRT_static "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(NOT_PROGRAMS "\\.(pdb|ilk|lib|exp|dll|s|disasm|json)$")
+set(COLUMN_LIMIT 100)
+set(ALL_debug debug sanitize)
+set(ALL_sanitize sanitize)
+set(ALL_release release)
+# vswhere has this fixed location; see https://github.com/microsoft/vswhere.
+set(VSWHERE_DIR "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/Installer")
+if(NOT DEFINED BUILD_SCRIPT)
+    set(BUILD_SCRIPT "cmake -P build.cmake --")
+endif()
+unset(preset CACHE)
+unset(sanitize CACHE)
+unset(profile CACHE)
+unset(sysroot CACHE)
+foreach(variable IN LISTS VARIABLES)
+    unset(arg_${variable} CACHE)
+endforeach()
+
+set(help_hint "${BUILD_SCRIPT} -h")
+
+set(usage [=[
+usage: @BUILD_SCRIPT@ [command ...] [preset] [VARIABLE=value ...]
+
+commands:
+  all           the debug and sanitize builds, or only the PROFILE build when PROFILE is
+                sanitize or release
+  debug         -O0, full debug info, -pg, no default hardening, no PIE
+  sanitize      the debug flags plus -fsanitize=SANITIZE
+  release       -O2, hardened, PIE, link-time optimization (LTO)
+  run           build the PROFILE build of TARGET and run it with ARGS
+  debugger      build the PROFILE build of TARGET and start DEBUGGER on it with ARGS
+  qemu-system   boot a guest kernel or hypervisor image for the preset architecture
+  index         compile_commands.json with the PROFILE flags, tags and cscope.out
+  compdb        compile_commands.json only (tags and cscope make the other two)
+  clean-index   remove compile_commands.json, tags and cscope.*
+  clean         remove bin/ and the build products of every configured tree in build/
+  distclean     clean, clean-index, build/, tool outputs and .cache/
+  unused        unused diagnostics of every source (clang) and unused functions (cppcheck)
+  format        clang-format every source in place (format-check only lists the changes)
+  check-column-limit
+                lines longer than @COLUMN_LIMIT@ columns, tab stops at the clang-format TabWidth
+  check-asm     inline assembly (\n\t formatting) and standalone .S style rules
+  check-agents  verify AGENTS.md, CLAUDE.md, and GEMINI.md are identical regular files
+  info          print target triple, flags, libc, and detected ISA extensions for the preset
+  disasm        disassemble built binaries in bin/<preset>-<profile>/ into .disasm files
+  audit         verify built ELF binaries match their preset, mode, PIE, RELRO, CET, and GNU_STACK
+  check         build every mode the preset can link and run its tests
+  tidy          clang-tidy over every source with the PROFILE flags
+  clangd-check  clangd parses every source and header and prints its errors
+  doctor        what this host has and lacks to build, run and debug the preset (every preset
+                when none is named), with the install command of each missing tool; exits
+                non-zero when the named preset, or else the default one, cannot build
+  list          print every program
+  -h, --help    print this help; with WSL or CONTAINER, the page about the runs there
+
+variables (an unset variable keeps the value of the preset, else the default in parentheses,
+else the choice of the toolchain):
+  PROFILE=debug|sanitize|release
+                         mode for all, run, debugger, index, unused, tidy, clangd-check and
+                         disasm (debug)
+  SANITIZE=<list>        sanitizers for sanitize, comma-separated (address,undefined)
+  CC=<name|path>         C compiler
+  TRIPLE=<triple>        target triple of a clang preset
+  SYSROOT=<dir>          target sysroot (or the SYSROOT environment variable); for windows,
+                         the directory that holds VC/ and Windows Kits/
+  LIBC=glibc|musl        select and verify a Linux libc with a matching compiler and sysroot
+  AS=integrated|external
+                         use the compiler's integrated assembler (Clang) or an external one
+  BINUTILS=<dir>         search this directory for an external assembler named as
+  LD=<name|path>         linker for -fuse-ld (absolute paths with Clang)
+  MARCH=<isa>            architecture profile or extensions for C and assembly
+  CFLAGS=<flags>         compile flags after those of the preset
+  ASMFLAGS=<flags>      flags for the compiler driver when assembling .S sources
+  LDFLAGS=<flags>        link flags after those of the preset
+  LTO=on|off             link-time optimization in release (on)
+  CRT=dynamic|static     C runtime of windows programs (dynamic)
+  VCTOOLS=<dir>          windows: VC tools directory, such as VC/Tools/MSVC/<version>
+  VCTOOLS_VERSION=<ver>  windows: VC tools version under SYSROOT
+  WINSDK=<dir>           windows: Windows SDK directory, such as Windows Kits/10
+  WINSDK_VERSION=<ver>   windows: Windows SDK version
+  TARGET=<dir>/<name>    the one program for the build commands, check, run and debugger
+  ARGS=<arguments>       arguments of the program for run and debugger
+  DEBUGGER=<name|path>   debugger for debugger (gdb; lldb for macos; Visual Studio for windows)
+  RUNNER=<command>      command prefix for run and check, for example wine or a guest launcher
+  GDB_SOCKET=<path>     debugger or qemu-system: wait for GDB or LLDB on a new Unix socket
+  QEMU_USER=on          force QEMU user mode for run, debugger or check on Linux
+  QEMU_SYSROOT=<dir>    root directory for the guest loader and libraries
+  QEMU_ACCEL=<name>     qemu-system accelerator (tcg, kvm, hvf or whpx; default tcg)
+  QEMU_VIRT=on          qemu-system with TCG: enable AArch64 EL2 or the RISC-V H extension
+  QEMU_MACHINE=<type>   qemu-system machine for the guest image (q35 on x86_64, virt otherwise)
+  QEMU_CPU=<model>      qemu-system CPU model and features (max under TCG)
+  QEMU_MEMORY=<size>    qemu-system memory, for example 4G (default 512M)
+  QEMU_GRAPHICS=on      show the guest display instead of using the serial console
+  QEMU_SSH_PORT=<port>  forward a loopback TCP port to the guest's SSH port
+  KERNEL=<file>        qemu-system: guest kernel or bootable hypervisor image
+  FIRMWARE=<file>      qemu-system: firmware image for -bios
+  DISK=<file>          qemu-system: raw boot or root disk opened in snapshot mode
+  INITRD=<file>        qemu-system: optional guest initramfs or initial RAM disk
+  KERNEL_ARGS=<args>   qemu-system: guest command line (serial console for the target)
+  JOBS=<n>               parallel build jobs, and parallel tests of check (Ninja's default)
+  WSL[=<distro>]         on windows, copy the sources into WSL and run the commands there
+                         (the default distribution)
+  WSL_DIR=<dir>          absolute or ~/ path of that copy (~/.cache/@ROOT_NAME@)
+  CONTAINER[=<image>]    on linux, copy the sources into a podman (or docker) container and run
+                         the commands there; <image> is @CONTAINER_NAMES_TEXT@ (a Containerfile
+                         in containers/) or an image reference such as
+                         docker.io/library/ubuntu:24.04 (@DEFAULT_CONTAINER@)
+  CONTAINER_ARCH=<arch>  architecture of that container, @CONTAINER_ARCHES_TEXT@; another one
+                         than the host's runs through qemu-user binfmt (the host's)
+  <preset>               configure preset to build (default @DEFAULT_PRESET@)
+
+@PRESETS_HELP@
+
+Each mode builds into bin/<preset>-<mode>/ from build/<preset>/, where <preset> is named
+<arch>-<os>-<cc>, for example bin/@DEFAULT_PRESET@-debug/.
+With WSL or CONTAINER, these directories are in the copy, and the default preset is that of the
+distribution.
+Commands run in the order given. Commands, presets and variable names are case-insensitive;
+values keep their case, except those of PROFILE, LTO and CRT.]=])
+string(CONFIGURE "${usage}" usage @ONLY)
+# On a windows host with WSL, the help names the page about the runs in WSL.
+if(host_os STREQUAL "Windows" AND NOT DEFINED WSL_ORIGIN)
+    find_program(help_wsl_tool wsl NO_CACHE)
+    if(help_wsl_tool)
+        string(APPEND usage
+            "\n\nWSL is installed: '${BUILD_SCRIPT} -h WSL[=<distro>]' explains how the commands "
+            "run in a WSL\ndistribution and lists the presets that the tools there build."
+        )
+    endif()
+endif()
+# On a linux host with a container engine, the help names the page about the runs in a container.
+if(host_os STREQUAL "Linux" AND NOT DEFINED CONTAINER_ORIGIN)
+    container_engine(help_engine)
+    if(help_engine)
+        get_filename_component(help_engine_name "${help_engine}" NAME)
+        string(APPEND usage
+            "\n\n${help_engine_name} is installed: '${BUILD_SCRIPT} -h CONTAINER[=<image>]' "
+            "explains how the commands run in a\ncontainer and lists the presets that the tools "
+            "there build."
+        )
+    endif()
+endif()
+
+# The <dir>/<name> of every add_program() line in CMakeLists.txt.
+function(program_names out)
+    file(STRINGS "${ROOT_DIR}/CMakeLists.txt" entries REGEX "^add_program\\(")
+    set(names "")
+    foreach(entry IN LISTS entries)
+        if(entry MATCHES " NAME ([^ )]+)")
+            list(APPEND names "${CMAKE_MATCH_1}")
+        else()
+            string(REGEX REPLACE "^add_program\\(([^ )]+)\\.[cS][ )].*$" "\\1" name "${entry}")
+            list(APPEND names "${name}")
+        endif()
+    endforeach()
+    set(${out} "${names}" PARENT_SCOPE)
+endfunction()
+
+# The program that the examples of the help pages name: the first one of this project.
+program_names(example_programs)
+set(EXAMPLE_TARGET "<dir>/<name>")
+if(example_programs)
+    list(GET example_programs 0 EXAMPLE_TARGET)
+endif()
+
+# The help page of a run in WSL: the copy, and the presets as this distribution sees them.
+if(DEFINED WSL_ORIGIN)
+    set(wsl_distro "$ENV{WSL_DISTRO_NAME}")
+    get_filename_component(origin_name "${WSL_ORIGIN}" NAME)
+    string(REPLACE "/" "\\" windows_copy "${ROOT_DIR}")
+    set(windows_copy "\\\\wsl.localhost\\${wsl_distro}${windows_copy}")
+    set(wsl_usage [=[
+WSL: the commands of @WSL_ORIGIN@ run in the distribution @wsl_distro@
+
+Each run copies the files that git tracks or does not ignore into @ROOT_DIR@
+through a pipe, never through /mnt/c, and runs the same command there, with the default preset
+of this distribution. The copy keeps build/ and bin/, so builds stay incremental, and a file
+deleted on Windows leaves the copy too. WSL_DIR=<dir> puts the copy elsewhere.
+
+programs  @ROOT_DIR@/bin/<preset>-<mode>/
+          @windows_copy@\bin\<preset>-<mode>\ from Windows
+needs     cmake, ninja and the compiler of the preset in this distribution; gdb for the
+          debugger command; qemu-<arch> for check and run of another architecture
+
+examples
+  @BUILD_SCRIPT@ check
+                every mode of the default preset, then its tests
+  @BUILD_SCRIPT@ run TARGET=@EXAMPLE_TARGET@
+                build one program and run it
+  @BUILD_SCRIPT@ debugger TARGET=@EXAMPLE_TARGET@
+                start gdb on that program in this terminal
+  @BUILD_SCRIPT@ check aarch64-linux-gcc
+                a cross build, tested under qemu-aarch64
+  @BUILD_SCRIPT@ debug x86_64-windows-clang SYSROOT=<dir>
+                a windows build, where <dir> holds VC and "Windows Kits", such as links to
+                "/mnt/c/Program Files/Microsoft Visual Studio/<version>/<edition>/VC" and
+                "/mnt/c/Program Files (x86)/Windows Kits"; only the headers and libraries
+                come from /mnt/c
+
+Visual Studio: pick the target system 'WSL: @wsl_distro@'. It keeps its own copy in
+~/.vs/@origin_name@ and debugs through gdb's MI interpreter, so a gdb init file that fails
+under MI (gdb --interpreter=mi shows it) stops every debug session.
+
+@PRESETS_HELP@
+
+A preset that is not supported here needs what its line names, in this distribution.]=])
+    string(CONFIGURE "${wsl_usage}" wsl_usage @ONLY)
+endif()
+if(DEFINED CONTAINER_ORIGIN)
+    container_usage(container_usage)
+endif()
+
+function(say text)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E echo "=> ${text}")
+endfunction()
+
+function(echo_line text)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E echo "${text}")
+endfunction()
+
+function(count_text out count singular plural)
+    if(count EQUAL 1)
+        set(${out} "1 ${singular}" PARENT_SCOPE)
+    else()
+        set(${out} "${count} ${plural}" PARENT_SCOPE)
+    endif()
+endfunction()
+
+# The files of this checkout that a copy needs: tracked files and untracked ones that git does
+# not ignore, or every file outside the build and tool directories when git is unavailable.
+function(source_files out)
+    execute_process(
+        COMMAND git -c core.quotePath=false ls-files --cached --others --exclude-standard
+        WORKING_DIRECTORY "${ROOT_DIR}"
+        OUTPUT_VARIABLE listing
+        RESULT_VARIABLE result
+        ERROR_QUIET
+    )
+    if(result EQUAL 0 AND NOT listing STREQUAL "")
+        string(REGEX REPLACE "\n$" "" listing "${listing}")
+        string(REPLACE "\n" ";" files "${listing}")
+    else()
+        file(GLOB_RECURSE files LIST_DIRECTORIES false RELATIVE "${ROOT_DIR}" "${ROOT_DIR}/*")
+        list(FILTER files EXCLUDE REGEX "^(\\.git|\\.vs|build|bin|out)/")
+    endif()
+    set(kept "")
+    foreach(file IN LISTS files)
+        # A tracked file that the working tree deleted is not copied.
+        if(EXISTS "${ROOT_DIR}/${file}" AND NOT IS_DIRECTORY "${ROOT_DIR}/${file}")
+            list(APPEND kept "${file}")
+        endif()
+    endforeach()
+    set(${out} "${kept}" PARENT_SCOPE)
+endfunction()
+
+# Runs where the copy lives, in WSL or on this host for a container, with the tar archive of the
+# sources on stdin. It resolves the directory argument ($1), refuses a nonempty directory that
+# another checkout ($2) did not fill with the advice $4, unpacks the archive, deletes the files
+# that the checkout no longer has, and prints the directory. The stamp file $3 records the
+# checkout. The build and bin directories of the copy stay, so the builds there are incremental.
+set(SYNC_SCRIPT [=[
+set -eu
+export LC_ALL=C
+case $1 in
+    "~") dir=$HOME ;;
+    "~/"*) dir=$HOME/${1#"~/"} ;;
+    /*) dir=$1 ;;
+    *) echo "internal error: '$1' is not an absolute path" >&2; exit 2 ;;
+esac
+stamp=$dir/$3
+mkdir -p "$dir"
+if [ -n "$(ls -A "$dir")" ] && [ "$(cat "$stamp" 2>/dev/null)" != "$2" ]; then
+    echo "$dir holds files that did not come from $2; $4" >&2
+    exit 3
+fi
+printf '%s\n' "$2" > "$stamp"
+cd "$dir"
+cat > "$3.tar"
+tar -xf "$3.tar"
+tar -tf "$3.tar" | sort > "$3.list"
+find . -type f ! -path './build/*' ! -path './bin/*' ! -name "$3*" |
+    sed 's|^\./||' | sort | comm -23 - "$3.list" |
+    while IFS= read -r stale; do rm -f -- "$stale"; done
+find . -mindepth 1 -type d -empty ! -path './build*' ! -path './bin*' -delete
+rm -f "$3.tar" "$3.list"
+printf '%s' "$dir"
+]=])
+
+# Refuses the commands of LOCAL_COMMANDS in a copy, named by <where>.
+function(refuse_local_commands where)
+    foreach(command IN LISTS commands)
+        if(command IN_LIST LOCAL_COMMANDS)
+            fail("'${command}' writes files for this checkout, so it does not run in ${where}")
+        endif()
+    endforeach()
+endfunction()
+
+# Writes <stage>/sources.tar with the files of source_files() and sets <out_count> to their
+# number. The caller removes the archive.
+function(pack_sources stage out_count)
+    source_files(files)
+    list(LENGTH files file_count)
+    file(MAKE_DIRECTORY "${stage}")
+    list(JOIN files "\n" listing)
+    file(WRITE "${stage}/files.txt" "${listing}\n")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E tar cf "${stage}/sources.tar" --format=gnutar
+            "--files-from=${stage}/files.txt"
+        WORKING_DIRECTORY "${ROOT_DIR}"
+        RESULT_VARIABLE result
+    )
+    file(REMOVE "${stage}/files.txt")
+    if(NOT result EQUAL 0)
+        fail("packing the sources into ${stage}/sources.tar failed")
+    endif()
+    set(${out_count} ${file_count} PARENT_SCOPE)
+endfunction()
+
+# Copies the sources into WSL over a pipe, so that nothing goes through the slow /mnt/c mount,
+# and runs this script there with the same arguments, except WSL and WSL_DIR.
+function(run_in_wsl)
+    if(NOT host_os STREQUAL "Windows")
+        fail("WSL works on a windows host; run ${BUILD_SCRIPT} in the distribution")
+    endif()
+    refuse_local_commands(WSL)
+    find_program(wsl_tool wsl NO_CACHE)
+    if(NOT wsl_tool)
+        fail("WSL: wsl.exe not found")
+    endif()
+    set(wsl "${wsl_tool}")
+    set(wsl_word WSL)
+    set(distro_text "the default WSL distribution")
+    if(NOT arg_WSL STREQUAL "")
+        list(APPEND wsl -d "${arg_WSL}")
+        set(wsl_word "WSL=${arg_WSL}")
+        set(distro_text "WSL distribution ${arg_WSL}")
+    endif()
+    set(remote_dir "~/.cache/${ROOT_NAME}")
+    if(DEFINED arg_WSL_DIR)
+        set(remote_dir "${arg_WSL_DIR}")
+        string(APPEND wsl_word " WSL_DIR=${arg_WSL_DIR}")
+    endif()
+    if(NOT remote_dir MATCHES "^(~|~/.*|/.*)$")
+        fail("WSL_DIR must be an absolute path or start with ~/, not '${remote_dir}'")
+    endif()
+
+    set(stage "${ROOT_DIR}/build/wsl")
+    pack_sources("${stage}" file_count)
+    execute_process(
+        COMMAND ${wsl} -e sh -c "${SYNC_SCRIPT}" sh "${remote_dir}" "${ROOT_DIR}" .wsl-source
+            "set WSL_DIR to another directory"
+        INPUT_FILE "${stage}/sources.tar"
+        OUTPUT_VARIABLE remote_dir
+        RESULT_VARIABLE result
+    )
+    file(REMOVE "${stage}/sources.tar")
+    if(NOT result EQUAL 0)
+        fail("WSL: copying the sources into ${distro_text} failed")
+    endif()
+    count_text(files_text ${file_count} file files)
+    say("WSL: ${files_text} copied to ${remote_dir} in ${distro_text}")
+    execute_process(
+        COMMAND ${wsl} --cd "${remote_dir}" -e cmake "-DBUILD_SCRIPT=${BUILD_SCRIPT} ${wsl_word}"
+            "-DWSL_ORIGIN=${ROOT_DIR}" -P build.cmake -- ${forward_args}
+        RESULT_VARIABLE result
+    )
+    if(NOT result EQUAL 0)
+        fail("the commands in ${distro_text} failed")
+    endif()
+endfunction()
+
+set(first ${CMAKE_ARGC})
+math(EXPR last "${CMAKE_ARGC} - 1")
+foreach(i RANGE ${last})
+    if(CMAKE_ARGV${i} STREQUAL "-P")
+        math(EXPR first "${i} + 2")
+        break()
+    elseif(CMAKE_ARGV${i} MATCHES "^-P.")
+        math(EXPR first "${i} + 1")
+        break()
+    endif()
+endforeach()
+if(first LESS CMAKE_ARGC AND CMAKE_ARGV${first} STREQUAL "--")
+    math(EXPR first "${first} + 1")
+endif()
+
+set(commands "")
+set(forward_args "")
+set(help_requested FALSE)
+if(first LESS CMAKE_ARGC)
+    foreach(i RANGE ${first} ${last})
+        set(arg "${CMAKE_ARGV${i}}")
+        string(TOLOWER "${arg}" word)
+        set(key "")
+        set(value "")
+        if(word MATCHES "^(-h|--help|help)$")
+            set(help_requested TRUE)
+            list(APPEND forward_args "${arg}")
+            continue()
+        elseif(word STREQUAL "wsl")
+            set(key WSL)
+        elseif(word STREQUAL "container")
+            set(key CONTAINER)
+        elseif(arg MATCHES "^([A-Za-z_]+)=(.*)$")
+            string(TOUPPER "${CMAKE_MATCH_1}" key)
+            set(value "${CMAKE_MATCH_2}")
+        endif()
+        if(word IN_LIST COMMANDS)
+            list(APPEND commands ${word})
+        elseif(word IN_LIST PRESETS AND NOT DEFINED preset)
+            set(preset "${word}")
+        elseif(key IN_LIST VARIABLES AND NOT DEFINED arg_${key})
+            if(value STREQUAL "" AND NOT key IN_LIST EMPTY_VARIABLES)
+                fail("${key} needs a value; see '${help_hint}'")
+            endif()
+            set(arg_${key} "${value}")
+        elseif(word IN_LIST PRESETS)
+            fail("a second preset '${word}' after '${preset}'; name one preset")
+        elseif(key IN_LIST VARIABLES)
+            fail("${key} is given twice, as '${arg_${key}}' and as '${value}'")
+        elseif(NOT key STREQUAL "")
+            fail("unknown variable '${key}' in '${arg}'; see '${help_hint}'")
+        elseif(word MATCHES "^[a-z0-9_]+-[a-z0-9_]+-[a-z0-9_]+$")
+            fail("no preset named '${arg}'; '${help_hint}' lists the presets")
+        else()
+            fail("unknown argument '${arg}'; see '${help_hint}'")
+        endif()
+        if(NOT key MATCHES "^(WSL(_DIR)?|CONTAINER(_ARCH)?)$")
+            list(APPEND forward_args "${arg}")
+        endif()
+    endforeach()
+endif()
+if(DEFINED arg_WSL AND DEFINED arg_CONTAINER)
+    fail("WSL and CONTAINER exclude each other; give one of them")
+endif()
+# Help with WSL or CONTAINER describes the copy there, so the copy prints it: a run in WSL
+# defines WSL_ORIGIN, a run in a container CONTAINER_ORIGIN, and its help is the page about it.
+if(help_requested AND DEFINED arg_WSL)
+    run_in_wsl()
+    return()
+elseif(help_requested AND DEFINED arg_CONTAINER)
+    run_in_container()
+    return()
+elseif(help_requested AND DEFINED WSL_ORIGIN)
+    echo_line("${wsl_usage}")
+    return()
+elseif(help_requested AND DEFINED CONTAINER_ORIGIN)
+    echo_line("${container_usage}")
+    return()
+elseif(help_requested)
+    echo_line("${usage}")
+    return()
+endif()
+if(commands STREQUAL "")
+    set(commands all)
+endif()
+
+set(profile debug)
+if(DEFINED arg_PROFILE)
+    string(TOLOWER "${arg_PROFILE}" profile)
+    if(NOT profile IN_LIST config_words)
+        fail("PROFILE takes debug, sanitize or release, not '${arg_PROFILE}'")
+    endif()
+endif()
+list(FIND config_words "${profile}" profile_index)
+if(profile_index EQUAL -1)
+    message(FATAL_ERROR "internal error: profile '${profile}' has no matching configuration")
+endif()
+list(GET CONFIGS ${profile_index} profile_config)
+# A sanitize build that the command line asks for stops when the toolchain cannot link the
+# sanitizers; all and check, which include it on their own, skip it with a note instead.
+set(sanitize_requested FALSE)
+if("sanitize" IN_LIST commands OR profile STREQUAL "sanitize")
+    set(sanitize_requested TRUE)
+endif()
+list(TRANSFORM commands REPLACE "^all$" "${ALL_${profile}}")
+
+set(sanitize address,undefined)
+if(DEFINED arg_SANITIZE)
+    if(NOT arg_SANITIZE MATCHES "^[a-z0-9_-]+(,[a-z0-9_-]+)*$")
+        fail("SANITIZE takes a list such as address,undefined, not '${arg_SANITIZE}'")
+    endif()
+    set(sanitize "${arg_SANITIZE}")
+endif()
+
+set(lto ON)
+if(DEFINED arg_LTO)
+    string(TOUPPER "${arg_LTO}" lto)
+    if(NOT lto MATCHES "^(ON|OFF)$")
+        fail("LTO takes on or off, not '${arg_LTO}'")
+    endif()
+endif()
+
+set(crt dynamic)
+if(DEFINED arg_CRT)
+    string(TOLOWER "${arg_CRT}" crt)
+    if(NOT DEFINED CRT_${crt})
+        fail("CRT takes dynamic or static, not '${arg_CRT}'")
+    endif()
+endif()
+
+if(DEFINED arg_JOBS AND NOT arg_JOBS MATCHES "^[1-9][0-9]*$")
+    fail("JOBS takes a positive number, not '${arg_JOBS}'")
+endif()
+
+if(DEFINED arg_TARGET)
+    program_names(programs)
+    if(NOT arg_TARGET IN_LIST programs)
+        fail("no program named '${arg_TARGET}'; '${BUILD_SCRIPT} list' prints the <dir>/<name>s")
+    endif()
+    string(REPLACE "/" "_" target_name "${arg_TARGET}")
+endif()
+foreach(command IN ITEMS run debugger)
+    if(command IN_LIST commands AND NOT DEFINED arg_TARGET)
+        fail("${command} needs TARGET=<dir>/<name>; '${BUILD_SCRIPT} list' prints them")
+    endif()
+endforeach()
+
+if(DEFINED arg_WSL_DIR AND NOT DEFINED arg_WSL)
+    fail("WSL_DIR needs WSL; see '${help_hint}'")
+endif()
+if(DEFINED arg_CONTAINER_ARCH AND NOT DEFINED arg_CONTAINER)
+    fail("CONTAINER_ARCH needs CONTAINER; see '${help_hint}'")
+endif()
+if(DEFINED arg_WSL)
+    run_in_wsl()
+    return()
+endif()
+if(DEFINED arg_CONTAINER)
+    run_in_container()
+    return()
+endif()
+
+if(DEFINED arg_SYSROOT)
+    set(sysroot "${arg_SYSROOT}")
+    set(ENV{SYSROOT} "${sysroot}")
+endif()
+if(NOT "$ENV{SYSROOT}" STREQUAL "" AND NOT IS_DIRECTORY "$ENV{SYSROOT}")
+    fail("SYSROOT '$ENV{SYSROOT}' is not an existing directory")
+endif()
+if(DEFINED arg_CC)
+    set(override_cc "${arg_CC}")
+endif()
+if(DEFINED arg_LD)
+    set(override_ld "${arg_LD}")
+endif()
+
+set(preset_given TRUE)
+if(NOT DEFINED preset)
+    set(preset ${DEFAULT_PRESET})
+    set(preset_given FALSE)
+endif()
+if(NOT preset IN_LIST PRESETS)
+    fail("no preset for this host: '${preset}' is not in CMakePresets.json; see '${help_hint}'")
+endif()
+string(REGEX MATCH "^([a-z0-9_]+)-([a-z0-9_]+)-([a-z0-9_]+)$" preset_parts "${preset}")
+if(NOT preset_parts)
+    message(FATAL_ERROR "internal error: preset '${preset}' does not match <arch>-<os>-<cc>")
+endif()
+set(preset_arch "${CMAKE_MATCH_1}")
+set(preset_os "${CMAKE_MATCH_2}")
+set(preset_cc "${CMAKE_MATCH_3}")
+if(DEFINED arg_QEMU_USER)
+    if(NOT arg_QEMU_USER STREQUAL "on")
+        fail("QEMU_USER takes on, got '${arg_QEMU_USER}'")
+    endif()
+    if(NOT ("run" IN_LIST commands OR "debugger" IN_LIST commands OR "check" IN_LIST commands))
+        fail("QEMU_USER needs run, debugger or check")
+    endif()
+endif()
+if(DEFINED arg_RUNNER)
+    if(NOT ("run" IN_LIST commands OR "check" IN_LIST commands OR "doctor" IN_LIST commands))
+        fail("RUNNER needs run, check or doctor")
+    endif()
+    if(DEFINED arg_QEMU_USER)
+        fail("RUNNER and QEMU_USER select different runners; give one")
+    endif()
+endif()
+foreach(variable IN ITEMS QEMU_ACCEL QEMU_VIRT QEMU_MACHINE QEMU_CPU QEMU_MEMORY QEMU_GRAPHICS
+                          QEMU_SSH_PORT KERNEL FIRMWARE DISK INITRD KERNEL_ARGS)
+    if(DEFINED arg_${variable} AND NOT "qemu-system" IN_LIST commands)
+        fail("${variable} needs qemu-system")
+    endif()
+endforeach()
+if(DEFINED arg_GDB_SOCKET)
+    if(NOT ("debugger" IN_LIST commands OR "qemu-system" IN_LIST commands))
+        fail("GDB_SOCKET needs debugger or qemu-system")
+    endif()
+    if(DEFINED arg_DEBUGGER AND "debugger" IN_LIST commands)
+        fail("GDB_SOCKET starts a stub for external GDB; omit DEBUGGER")
+    endif()
+endif()
+# The environment of sanitize programs that check and run start. Windows has no LeakSanitizer,
+# and AddressSanitizer there stops at detect_leaks.
+set(sanitizer_options UBSAN_OPTIONS print_stacktrace=1)
+if(NOT preset_os STREQUAL "windows")
+    list(APPEND sanitizer_options ASAN_OPTIONS detect_leaks=1)
+endif()
+foreach(variable IN LISTS WINDOWS_VARIABLES)
+    if(DEFINED arg_${variable} AND NOT preset_os STREQUAL "windows")
+        fail("${variable} applies to windows presets, not to ${preset}")
+    endif()
+endforeach()
+# clang takes the VC tools and the Windows SDK from a windows sysroot and ignores the options
+# that name them one by one; it reads the VC tools version only with a sysroot.
+if(preset_os STREQUAL "windows")
+    if(NOT "$ENV{SYSROOT}" STREQUAL "" AND (DEFINED arg_VCTOOLS OR DEFINED arg_WINSDK))
+        string(CONCAT text
+            "SYSROOT names the VC tools and the Windows SDK, so it excludes VCTOOLS and WINSDK; "
+            "pick versions under it with VCTOOLS_VERSION and WINSDK_VERSION"
+        )
+        fail("${text}")
+    endif()
+    if(DEFINED arg_VCTOOLS_VERSION AND "$ENV{SYSROOT}" STREQUAL "")
+        string(CONCAT text
+            "VCTOOLS_VERSION picks a version under SYSROOT; without SYSROOT, name the "
+            "directory with VCTOOLS=<dir>"
+        )
+        fail("${text}")
+    endif()
+endif()
+if(DEFINED arg_TRIPLE AND NOT preset_cc STREQUAL "clang")
+    fail("TRIPLE applies to clang presets; ${preset} names its target by CC")
+endif()
+if(DEFINED sysroot OR DEFINED override_cc OR DEFINED override_ld)
+    preset_problem(${preset} PRESET_PROBLEM_${preset})
+    list(REMOVE_ITEM PRESETS_AVAILABLE ${preset})
+    if(PRESET_PROBLEM_${preset} STREQUAL "")
+        list(APPEND PRESETS_AVAILABLE ${preset})
+    endif()
+endif()
+
+function(remove_globs)
+    foreach(pattern IN LISTS ARGN)
+        file(GLOB matches LIST_DIRECTORIES true "${ROOT_DIR}/${pattern}")
+        foreach(match IN LISTS matches)
+            file(REMOVE_RECURSE "${match}")
+        endforeach()
+    endforeach()
+endfunction()
+
+function(index_sources out)
+    execute_process(
+        COMMAND git ls-files -- "*.c" "*.h" "*.S"
+        WORKING_DIRECTORY "${ROOT_DIR}"
+        OUTPUT_VARIABLE files
+        RESULT_VARIABLE result
+        ERROR_QUIET
+    )
+    if(NOT result EQUAL 0 OR files STREQUAL "")
+        file(GLOB_RECURSE files
+            RELATIVE "${ROOT_DIR}"
+            "${ROOT_DIR}/*.c"
+            "${ROOT_DIR}/*.h"
+            "${ROOT_DIR}/*.S"
+        )
+        list(FILTER files EXCLUDE REGEX "^(build|bin)/")
+    else()
+        string(REGEX REPLACE "\n$" "" files "${files}")
+        string(REPLACE "\n" ";" files "${files}")
+    endif()
+    set(${out} "${files}" PARENT_SCOPE)
+endfunction()
+
+function(profile_compdb out)
+    if(NOT EXISTS "${binary_dir}/compile_commands.json")
+        fail("${binary_dir_rel} has no compile_commands.json; the generator of ${preset} has none")
+    endif()
+    file(READ "${binary_dir}/compile_commands.json" compdb)
+    string(JSON count LENGTH "${compdb}")
+    math(EXPR last_entry "${count} - 1")
+    set(kept "")
+    foreach(i RANGE ${last_entry})
+        string(JSON entry GET "${compdb}" ${i})
+        string(JSON file ERROR_VARIABLE no_file GET "${entry}" file)
+        if(file MATCHES "\\.S$")
+            continue()
+        endif()
+        string(JSON output ERROR_VARIABLE no_output GET "${entry}" output)
+        if(output MATCHES "/${profile_config}/")
+            string(APPEND kept ",\n${entry}")
+        endif()
+    endforeach()
+    if(kept STREQUAL "")
+        fail("${binary_dir_rel}/compile_commands.json has no ${profile} entries")
+    endif()
+    string(SUBSTRING "${kept}" 2 -1 kept)
+    foreach(flag -fkeep-inline-functions -fkeep-static-functions)
+        string(REPLACE " ${flag}" "" kept "${kept}")
+    endforeach()
+    file(WRITE "${binary_dir}/compile_commands.${profile}.json" "[\n${kept}\n]\n")
+    set(${out} "[\n${kept}\n]" PARENT_SCOPE)
+endfunction()
+
+function(merge_compdb out compdb_file)
+    set(merged "${${out}}")
+    file(READ "${compdb_file}" other_json)
+    string(JSON other_count LENGTH "${other_json}")
+    if(other_count GREATER 0)
+        math(EXPR other_last "${other_count} - 1")
+        foreach(j RANGE ${other_last})
+            string(JSON other_entry GET "${other_json}" ${j})
+            string(JSON other_file ERROR_VARIABLE no_f GET "${other_entry}" file)
+            string(JSON other_out ERROR_VARIABLE no_o GET "${other_entry}" output)
+            if(NOT other_file MATCHES "\\.S$" AND other_out MATCHES "/${profile_config}/")
+                string(FIND "${merged}" "\"${other_file}\"" already_in)
+                if(already_in EQUAL -1)
+                    foreach(flag -fkeep-inline-functions -fkeep-static-functions)
+                        string(REPLACE " ${flag}" "" other_entry "${other_entry}")
+                    endforeach()
+                    string(APPEND merged ",\n${other_entry}")
+                endif()
+            endif()
+        endforeach()
+    endif()
+    set(${out} "${merged}" PARENT_SCOPE)
+endfunction()
+
+# The value of a cache entry of the configured tree. file(STRINGS) escapes the semicolons of a
+# list value as \;, and the replacement turns the value back into a list.
+function(cache_entry out name)
+    file(STRINGS "${binary_dir}/CMakeCache.txt" line REGEX "^${name}:[A-Z]+=")
+    string(REGEX REPLACE "^${name}:[A-Z]+=" "" value "${line}")
+    string(REPLACE "\\;" ";" value "${value}")
+    set(${out} "${value}" PARENT_SCOPE)
+endfunction()
+
+# Reads the runner that the configure chose for the programs of this build, as
+# cmake/runner.cmake describes it, into run_kind, run_command, run_sysroot and run_reason.
+macro(load_runner)
+    cache_entry(run_kind RUN_KIND)
+    cache_entry(run_command RUN_COMMAND)
+    cache_entry(run_sysroot RUN_SYSROOT)
+    cache_entry(run_reason RUN_REASON)
+endmacro()
+
+# A path in a flag string, quoted when it holds a space.
+function(flag_path out path)
+    file(TO_CMAKE_PATH "${path}" path)
+    if(path MATCHES "[ \t]")
+        set(path "\"${path}\"")
+    endif()
+    set(${out} "${path}" PARENT_SCOPE)
+endfunction()
+
+# The -D arguments of a configure: the variables of the command line over the values of the
+# preset. Each argument goes to every configure, so a variable that a later command line omits
+# returns to the value of the preset.
+function(configure_definitions out)
+    set(definitions "-DSANITIZE=${sanitize}" "-DENABLE_LTO=${lto}")
+    list(APPEND definitions
+        "-DPROJECT_LIBC=${arg_LIBC}"
+        "-DPROJECT_RUNNER=${arg_RUNNER}"
+        "-DPROJECT_QEMU_USER=${arg_QEMU_USER}"
+        "-DPROJECT_QEMU_SYSROOT=${arg_QEMU_SYSROOT}"
+    )
+
+    preset_value(${preset} preset_compiler cacheVariables CMAKE_C_COMPILER)
+    set(compiler "")
+    set(is_native FALSE)
+    if(preset_os STREQUAL host_os_lower AND preset_arch STREQUAL host_arch)
+        set(is_native TRUE)
+    endif()
+    if(DEFINED arg_CC)
+        set(compiler "${arg_CC}")
+    elseif(preset_cc STREQUAL "gcc")
+        preset_gcc(host_gcc ${preset_arch} ${preset_os} ${is_native} "${preset_compiler}")
+        if(NOT host_gcc STREQUAL preset_compiler)
+            set(compiler "${host_gcc}")
+        endif()
+    endif()
+    if(NOT compiler STREQUAL "")
+        list(APPEND definitions
+            "-DCMAKE_C_COMPILER=${compiler}"
+            "-DCMAKE_ASM_COMPILER=${compiler}"
+        )
+    endif()
+    set(triple "${arg_TRIPLE}")
+    if(triple STREQUAL "" AND arg_LIBC STREQUAL "musl" AND preset_cc STREQUAL "clang")
+        set(triple "${preset_arch}-linux-musl")
+    endif()
+    if(NOT triple STREQUAL "")
+        list(APPEND definitions
+            "-DCMAKE_C_COMPILER_TARGET=${triple}"
+            "-DCMAKE_ASM_COMPILER_TARGET=${triple}"
+        )
+    endif()
+
+    preset_value(${preset} c_flags cacheVariables CMAKE_C_FLAGS)
+    preset_value(${preset} asm_flags cacheVariables CMAKE_ASM_FLAGS)
+    preset_value(${preset} link_flags cacheVariables CMAKE_EXE_LINKER_FLAGS)
+    set(target_sysroot "")
+    if(DEFINED sysroot)
+        set(target_sysroot "${sysroot}")
+    elseif(NOT "$ENV{SYSROOT}" STREQUAL "")
+        set(target_sysroot "$ENV{SYSROOT}")
+    endif()
+    if(NOT target_sysroot STREQUAL "" AND NOT IS_DIRECTORY "${target_sysroot}")
+        fail("SYSROOT '${target_sysroot}' is not an existing directory")
+    endif()
+    if(DEFINED arg_LIBC)
+        if(NOT preset_os STREQUAL "linux" OR NOT arg_LIBC MATCHES "^(glibc|musl)$")
+            fail("LIBC takes glibc or musl for Linux presets; got '${arg_LIBC}' for ${preset}")
+        endif()
+        if(arg_LIBC STREQUAL "musl" AND preset_cc STREQUAL "clang" AND NOT is_native
+           AND target_sysroot STREQUAL "")
+            fail("cross Clang with LIBC=musl needs SYSROOT=<target musl sysroot>")
+        endif()
+    endif()
+    if(preset_os STREQUAL "windows")
+        # Without these options, clang finds the VC tools and the Windows SDK by itself.
+        set(windows_options
+            target_sysroot -Xmicrosoft-windows-sys-root
+            arg_VCTOOLS -Xmicrosoft-visualc-tools-root
+            arg_VCTOOLS_VERSION -Xmicrosoft-visualc-tools-version
+            arg_WINSDK -Xmicrosoft-windows-sdk-root
+            arg_WINSDK_VERSION -Xmicrosoft-windows-sdk-version
+        )
+        while(windows_options)
+            list(POP_FRONT windows_options variable option)
+            if(NOT "${${variable}}" STREQUAL "")
+                flag_path(value "${${variable}}")
+                string(APPEND c_flags " ${option} ${value}")
+            endif()
+        endwhile()
+        list(APPEND definitions "-DCMAKE_MSVC_RUNTIME_LIBRARY=${CRT_${crt}}")
+    elseif(NOT target_sysroot STREQUAL "" OR (is_native AND preset_os STREQUAL "linux"))
+        list(APPEND definitions "-DCMAKE_SYSROOT=${target_sysroot}")
+    endif()
+    if(NOT is_native AND preset_cc STREQUAL "clang" AND preset_os STREQUAL "linux"
+       AND link_flags STREQUAL "")
+        set(link_flags "-fuse-ld=lld")
+    endif()
+
+    set(assembler "${arg_AS}")
+    if(DEFINED arg_BINUTILS)
+        if(assembler STREQUAL "integrated")
+            fail("BINUTILS selects an external assembler; use AS=external")
+        endif()
+        get_filename_component(binutils "${arg_BINUTILS}" ABSOLUTE BASE_DIR "${ROOT_DIR}")
+        find_program(binutils_as NAMES as PATHS "${binutils}" NO_DEFAULT_PATH NO_CACHE)
+        if(NOT binutils_as)
+            fail("BINUTILS '${binutils}' must contain an executable named as")
+        endif()
+        flag_path(binutils "${binutils}/")
+        string(APPEND c_flags " -B${binutils}")
+        string(APPEND asm_flags " -B${binutils}")
+        if(assembler STREQUAL "")
+            set(assembler external)
+        endif()
+    endif()
+    if(assembler STREQUAL "integrated")
+        if(NOT preset_cc STREQUAL "clang")
+            fail("AS=integrated requires Clang; GCC uses an external assembler")
+        endif()
+        string(APPEND c_flags " -fintegrated-as")
+        string(APPEND asm_flags " -fintegrated-as")
+    elseif(assembler STREQUAL "external")
+        if(preset_cc STREQUAL "clang")
+            string(APPEND c_flags " -fno-integrated-as")
+            string(APPEND asm_flags " -fno-integrated-as")
+        endif()
+    elseif(NOT assembler STREQUAL "")
+        fail("AS takes integrated or external, got '${assembler}'")
+    endif()
+
+    if(DEFINED arg_LD)
+        if(preset_cc STREQUAL "gcc" AND arg_LD MATCHES "[/\\]")
+            fail("GCC LD needs a linker name such as bfd or lld; use BINUTILS to set its search path")
+        endif()
+        flag_path(linker "${arg_LD}")
+        string(REGEX REPLACE "(^| )-fuse-ld=[^ ]*" "" link_flags "${link_flags}")
+        string(APPEND link_flags " -fuse-ld=${linker}")
+    endif()
+    if(DEFINED arg_CFLAGS)
+        string(APPEND c_flags " ${arg_CFLAGS}")
+    endif()
+    if(DEFINED arg_ASMFLAGS)
+        string(APPEND asm_flags " ${arg_ASMFLAGS}")
+    endif()
+    if(DEFINED arg_MARCH)
+        if(NOT arg_MARCH MATCHES "^[A-Za-z0-9_.+-]+$")
+            fail("MARCH needs an ISA name or profile, got '${arg_MARCH}'")
+        endif()
+        string(APPEND c_flags " -march=${arg_MARCH}")
+        string(APPEND asm_flags " -march=${arg_MARCH}")
+    endif()
+    if(DEFINED arg_LDFLAGS)
+        string(APPEND link_flags " ${arg_LDFLAGS}")
+    endif()
+    string(STRIP "${c_flags}" c_flags)
+    string(STRIP "${asm_flags}" asm_flags)
+    string(STRIP "${link_flags}" link_flags)
+    list(APPEND definitions
+        "-DCMAKE_C_FLAGS=${c_flags}"
+        "-DCMAKE_ASM_FLAGS=${asm_flags}"
+        "-DCMAKE_EXE_LINKER_FLAGS=${link_flags}"
+    )
+    set(${out} "${definitions}" PARENT_SCOPE)
+endfunction()
+
+set(configured FALSE)
+macro(configure_preset)
+    if(NOT configured)
+        # A preset whose tools look missing still configures: the toolchain check of the
+        # configure then stops it with the exact cause, or the tools turn out to suffice.
+        set(unsupported "")
+        if(NOT preset IN_LIST PRESETS_AVAILABLE)
+            set(unsupported "${PRESET_PROBLEM_${preset}}")
+            say("${preset}: ${unsupported}")
+        endif()
+        preset_value(${preset} binary_dir binaryDir)
+        string(REPLACE "\${sourceDir}" "${ROOT_DIR}" binary_dir "${binary_dir}")
+        string(REPLACE "\${presetName}" "${preset}" binary_dir "${binary_dir}")
+        cmake_path(ABSOLUTE_PATH binary_dir BASE_DIRECTORY "${ROOT_DIR}" NORMALIZE)
+        cmake_path(IS_PREFIX binary_dir "${ROOT_DIR}" NORMALIZE contains_root)
+        if(binary_dir MATCHES "\\$[a-z]*{" OR contains_root)
+            fail("preset '${preset}' has an unusable binaryDir '${binary_dir}'")
+        endif()
+        file(RELATIVE_PATH binary_dir_rel "${ROOT_DIR}" "${binary_dir}")
+        preset_environment(${preset})
+        preset_value(${preset} generator generator)
+        set(verbose "")
+        if(generator MATCHES "^Ninja")
+            set(verbose -- -v)
+        endif()
+        configure_definitions(configure_args)
+        # The record of the arguments of the last configure by this script. A cache newer than
+        # the record means that another tool, such as Visual Studio, configured the tree since.
+        set(record "${binary_dir}/build-driver.args")
+        list(JOIN configure_args "\n" record_text)
+        set(recorded_text "")
+        if(EXISTS "${record}")
+            file(READ "${record}" recorded_text)
+        endif()
+        if(
+            NOT recorded_text STREQUAL record_text
+            OR NOT EXISTS "${binary_dir}/CMakeFiles/cmake.check_cache"
+            OR "${binary_dir}/CMakeCache.txt" IS_NEWER_THAN "${record}"
+            OR "${ROOT_DIR}/CMakePresets.json" IS_NEWER_THAN "${binary_dir}/CMakeCache.txt"
+            OR "${ROOT_DIR}/CMakeLists.txt" IS_NEWER_THAN "${binary_dir}/CMakeCache.txt"
+        )
+            file(REMOVE "${record}")
+            execute_process(
+                COMMAND "${CMAKE_COMMAND}" --preset ${preset} ${configure_args}
+                    --log-level=NOTICE
+                WORKING_DIRECTORY "${ROOT_DIR}"
+                OUTPUT_VARIABLE configure_log
+                ERROR_VARIABLE configure_log
+                RESULT_VARIABLE result
+            )
+            set(preset_dump_regex
+                "(^|\n)(Preset CMake variables|Preset environment variables):\n\n([^\n]+\n)*\n"
+            )
+            set(status_line_regex
+                "(^|\n)-- (Configuring done|Generating done|Build files have been written to)[^\n]*"
+            )
+            string(REGEX REPLACE "${preset_dump_regex}" "\\1" configure_log "${configure_log}")
+            string(REGEX REPLACE "${status_line_regex}" "" configure_log "${configure_log}")
+            string(STRIP "${configure_log}" configure_log)
+            if(NOT configure_log STREQUAL "")
+                echo_line("${configure_log}")
+            endif()
+            if(NOT result EQUAL 0)
+                failure_cause(cause "${configure_log}")
+                if(NOT unsupported STREQUAL "")
+                    string(CONCAT text
+                        "${preset} is not supported here: ${unsupported}${cause}\n"
+                        "=> '${BUILD_SCRIPT} doctor ${preset}' names what this host lacks"
+                    )
+                    fail("${text}")
+                endif()
+                fail("configuring ${preset} failed${cause}")
+            endif()
+            file(WRITE "${record}" "${record_text}")
+        endif()
+        cache_entry(sanitize_ok SANITIZE_OK)
+        if(DEFINED arg_TARGET)
+            cache_entry(skipped SKIPPED_PROGRAMS)
+            foreach(entry IN LISTS skipped)
+                string(FIND "${entry}" "${arg_TARGET}: " position)
+                if(position EQUAL 0)
+                    string(REPLACE "${arg_TARGET}: " "" reason "${entry}")
+                    fail("${preset} does not build ${arg_TARGET}: it ${reason}")
+                endif()
+            endforeach()
+        endif()
+        set(configured TRUE)
+    endif()
+endmacro()
+
+macro(build_config config word)
+    set(build_options --parallel ${arg_JOBS})
+    if(DEFINED target_name)
+        list(APPEND build_options --target ${target_name} program_manifest)
+    endif()
+    # The output goes to the terminal as it comes, and the copy names the cause of a failure.
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" --build "${binary_dir}" --config ${config} ${build_options}
+            ${verbose}
+        OUTPUT_VARIABLE build_log
+        ERROR_VARIABLE build_log
+        ECHO_OUTPUT_VARIABLE
+        ECHO_ERROR_VARIABLE
+        RESULT_VARIABLE result
+    )
+    if(NOT result EQUAL 0)
+        failure_cause(cause "${build_log}")
+        fail("building ${preset} (${word}) failed${cause}")
+    endif()
+endmacro()
+
+foreach(command IN LISTS commands)
+    if(command IN_LIST config_words)
+        configure_preset()
+        list(FIND config_words "${command}" index)
+        list(GET CONFIGS ${index} config)
+        set(label "${command}")
+        if(config STREQUAL "Sanitize")
+            set(label "sanitize (${sanitize})")
+            if(NOT sanitize_ok AND sanitize_requested)
+                fail("${preset} cannot link -fsanitize=${sanitize}, so it has no sanitize build")
+            elseif(NOT sanitize_ok)
+                say("${label}: skipped, ${preset} cannot link -fsanitize=${sanitize}")
+                continue()
+            endif()
+        endif()
+        build_config(${config} ${command})
+        file(GLOB_RECURSE programs
+            LIST_DIRECTORIES false
+            "${ROOT_DIR}/bin/${preset}-${command}/*"
+        )
+        list(FILTER programs EXCLUDE REGEX "${NOT_PROGRAMS}")
+        list(LENGTH programs program_count)
+        count_text(programs_text ${program_count} program programs)
+        say("${label}: ${programs_text} in bin/${preset}-${command}/")
+    elseif(command STREQUAL "index" OR command STREQUAL "compdb")
+        configure_preset()
+        foreach(arch_prefix aarch64 riscv64 riscv32 x86_64)
+            set(cross_chosen "")
+            foreach(cc_suffix clang gcc)
+                set(cand "${arch_prefix}-${host_os_lower}-${cc_suffix}")
+                if(cand IN_LIST PRESETS_AVAILABLE AND NOT cand STREQUAL preset)
+                    set(cross_chosen "${cand}")
+                    break()
+                endif()
+            endforeach()
+            if(cross_chosen)
+                preset_value(${cross_chosen} cross_bin binaryDir)
+                string(REPLACE "\${sourceDir}" "${ROOT_DIR}" cross_bin "${cross_bin}")
+                string(REPLACE "\${presetName}" "${cross_chosen}" cross_bin "${cross_bin}")
+                if(NOT EXISTS "${cross_bin}/compile_commands.json")
+                    execute_process(
+                        COMMAND "${CMAKE_COMMAND}" --preset ${cross_chosen} -DSANITIZE=${sanitize}
+                        WORKING_DIRECTORY "${ROOT_DIR}"
+                        OUTPUT_QUIET
+                        ERROR_QUIET
+                    )
+                endif()
+            endif()
+        endforeach()
+        profile_compdb(entries)
+        string(REGEX REPLACE "\n\\]$" "" merged "${entries}")
+        set(extra_compdbs "")
+        foreach(p IN LISTS PRESETS_AVAILABLE)
+            if(p MATCHES "-clang$" AND NOT p STREQUAL preset)
+                list(APPEND extra_compdbs "${ROOT_DIR}/build/${p}/compile_commands.json")
+            endif()
+        endforeach()
+        foreach(p IN LISTS PRESETS_AVAILABLE)
+            if(NOT p MATCHES "-clang$" AND NOT p STREQUAL preset)
+                list(APPEND extra_compdbs "${ROOT_DIR}/build/${p}/compile_commands.json")
+            endif()
+        endforeach()
+        foreach(extra_db IN LISTS extra_compdbs)
+            if(NOT EXISTS "${extra_db}")
+                continue()
+            endif()
+            merge_compdb(merged "${extra_db}")
+        endforeach()
+        set(entries "${merged}\n]")
+        file(WRITE "${binary_dir}/compile_commands.${profile}.json" "${entries}\n")
+        string(JSON entry_count LENGTH "${entries}")
+        count_text(entries_text ${entry_count} entry entries)
+        set(state written)
+        if(EXISTS "${ROOT_DIR}/compile_commands.json")
+            file(SHA256 "${ROOT_DIR}/compile_commands.json" old_hash)
+            file(SHA256 "${binary_dir}/compile_commands.${profile}.json" new_hash)
+            if(old_hash STREQUAL new_hash)
+                set(state unchanged)
+            endif()
+        endif()
+        file(COPY_FILE
+            "${binary_dir}/compile_commands.${profile}.json"
+            "${ROOT_DIR}/compile_commands.json"
+            ONLY_IF_DIFFERENT
+        )
+        say("compile_commands.json: ${entries_text} with the ${profile} flags, ${state}")
+        if(command STREQUAL "compdb")
+            continue()
+        endif()
+        index_sources(sources)
+        list(LENGTH sources source_count)
+        count_text(files_text ${source_count} file files)
+        find_program(ctags_tool ctags NO_CACHE)
+        find_program(cscope_tool cscope NO_CACHE)
+        if(ctags_tool)
+            execute_process(
+                COMMAND "${ctags_tool}" -f tags ${sources}
+                WORKING_DIRECTORY "${ROOT_DIR}"
+            )
+            say("tags: ${files_text}")
+        else()
+            say("tags: skipped, ctags not found")
+        endif()
+        if(cscope_tool)
+            list(JOIN sources "\n" listing)
+            file(WRITE "${ROOT_DIR}/cscope.files" "${listing}\n")
+            execute_process(
+                COMMAND "${cscope_tool}" -bkqu -i cscope.files
+                WORKING_DIRECTORY "${ROOT_DIR}"
+            )
+            say("cscope.out: ${files_text}")
+        else()
+            say("cscope.out: skipped, cscope not found")
+        endif()
+    elseif(command STREQUAL "unused")
+        configure_preset()
+        profile_compdb(entries)
+        find_program(clang_tool clang NO_CACHE)
+        find_program(cppcheck_tool cppcheck NO_CACHE)
+        string(JSON entry_count LENGTH "${entries}")
+        math(EXPR last_entry "${entry_count} - 1")
+        set(sources "")
+        set(cppcheck_standard "")
+        foreach(i RANGE ${last_entry})
+            string(JSON file GET "${entries}" ${i} file)
+            if(NOT file MATCHES "\\.c$")
+                continue()
+            endif()
+            if(file IN_LIST sources)
+                continue()
+            endif()
+            string(JSON compile_command GET "${entries}" ${i} command)
+            separate_arguments(words UNIX_COMMAND "${compile_command}")
+            foreach(word IN LISTS words)
+                if(word MATCHES "^-std=(c|gnu)([0-9]+)$")
+                    set(cppcheck_standard "--std=c${CMAKE_MATCH_2}")
+                endif()
+            endforeach()
+            list(FILTER words INCLUDE
+                REGEX "^(--target=|-march=|-mabi=|--sysroot=|-std=|-D|-U|-I|-isystem)"
+            )
+            list(APPEND sources "${file}")
+            if(clang_tool)
+                execute_process(
+                    COMMAND "${clang_tool}" -fsyntax-only ${words}
+                        -Wno-everything -Wunused -Wunused-parameter -Wunused-macros "${file}"
+                    WORKING_DIRECTORY "${ROOT_DIR}"
+                )
+            endif()
+        endforeach()
+        list(LENGTH sources c_source_count)
+        count_text(sources_text ${c_source_count} source sources)
+        if(clang_tool)
+            string(CONCAT unused_text
+                "unused (clang): -Wunused -Wunused-parameter -Wunused-macros "
+                "over ${sources_text} with the ${profile} definitions"
+            )
+            say("${unused_text}")
+        else()
+            say("unused (clang): skipped, clang not found")
+        endif()
+        if(cppcheck_tool AND sources)
+            say("unused (cppcheck): unusedFunction over ${sources_text}")
+            execute_process(
+                COMMAND "${cppcheck_tool}" ${cppcheck_standard} --enable=unusedFunction --quiet
+                    "--template={file}:{line}:{column}: {severity}: {message} [{id}]" ${sources}
+                WORKING_DIRECTORY "${ROOT_DIR}"
+                OUTPUT_VARIABLE report
+                ERROR_VARIABLE report
+            )
+            string(REGEX MATCHALL "[^\n]*\\[unusedFunction\\]" findings "${report}")
+            foreach(finding IN LISTS findings)
+                echo_line("${finding}")
+            endforeach()
+        else()
+            say("unused (cppcheck): skipped, cppcheck not found")
+        endif()
+    elseif(command STREQUAL "format" OR command STREQUAL "format-check")
+        index_sources(sources)
+        list(FILTER sources EXCLUDE REGEX "\\.S$")
+        find_program(clang_format_tool clang-format NO_CACHE)
+        if(NOT clang_format_tool)
+            fail("${command}: clang-format not found")
+        endif()
+        list(LENGTH sources source_count)
+        count_text(files_text ${source_count} file files)
+        if(command STREQUAL "format")
+            execute_process(
+                COMMAND "${clang_format_tool}" -i ${sources}
+                WORKING_DIRECTORY "${ROOT_DIR}"
+                RESULT_VARIABLE status
+            )
+            if(NOT status EQUAL 0)
+                fail("clang-format failed with exit status ${status}")
+            endif()
+            say("format: ${files_text} formatted in place")
+        else()
+            execute_process(
+                COMMAND "${clang_format_tool}" --dry-run --Werror ${sources}
+                WORKING_DIRECTORY "${ROOT_DIR}"
+                RESULT_VARIABLE status
+            )
+            if(NOT status EQUAL 0)
+                fail("format-check: clang-format would change the files listed above")
+            endif()
+            say("format-check: ${files_text} already formatted")
+        endif()
+    elseif(command STREQUAL "run" OR command STREQUAL "debugger")
+        configure_preset()
+        if(profile STREQUAL "sanitize" AND NOT sanitize_ok)
+            fail("${command}: ${preset} cannot link -fsanitize=${sanitize}")
+        endif()
+        build_config(${profile_config} ${profile})
+        load_runner()
+        if(command STREQUAL "debugger" AND DEFINED arg_GDB_SOCKET)
+            select_qemu_user(stub ${preset_arch} ${preset_os} ${host_os_lower} "${run_sysroot}")
+            set(run_kind "${stub_KIND}")
+            set(run_command "${stub_COMMAND}")
+            set(run_reason "${stub_REASON}")
+        endif()
+        set(program_rel "bin/${preset}-${profile}/${arg_TARGET}")
+        if(preset_os STREQUAL "windows")
+            string(APPEND program_rel ".exe")
+        endif()
+        set(program "${ROOT_DIR}/${program_rel}")
+        if(NOT EXISTS "${program}")
+            string(CONCAT text
+                "${command}: ${preset} does not build ${arg_TARGET}; "
+                "its configure lists the reason in a 'source skipped' line"
+            )
+            fail("${text}")
+        endif()
+        separate_arguments(program_args NATIVE_COMMAND "${arg_ARGS}")
+        if(profile STREQUAL "sanitize")
+            set_symbolizer_environment()
+            set(options ${sanitizer_options})
+            while(options)
+                list(POP_FRONT options name value)
+                if(NOT DEFINED ENV{${name}})
+                    set(ENV{${name}} "${value}")
+                endif()
+            endwhile()
+        endif()
+        if(command STREQUAL "run")
+            runner_prefix(prefix)
+            say("run: ${program_rel} ${arg_ARGS}")
+            execute_process(
+                COMMAND ${prefix} "${program}" ${program_args}
+                WORKING_DIRECTORY "${ROOT_DIR}"
+                RESULT_VARIABLE status
+            )
+            if(NOT status EQUAL 0)
+                exit_text(how "${status}")
+                if(how_SIGNAL)
+                    print_backtrace(run "${ROOT_DIR}" "${program}" ${program_args})
+                endif()
+                fail("run: ${program_rel} ${how}")
+            endif()
+            say("run: ${program_rel} exited with 0")
+        else()
+            start_debugger("${program}" ${program_args})
+        endif()
+    elseif(command STREQUAL "qemu-system")
+        start_qemu_system()
+    elseif(command STREQUAL "doctor")
+        doctor_command()
+    elseif(command STREQUAL "list")
+        program_names(programs)
+        foreach(program IN LISTS programs)
+            echo_line("${program}")
+        endforeach()
+    elseif(command STREQUAL "check-column-limit")
+        index_sources(sources)
+        find_program(python_tool NAMES python3 python NAMES_PER_DIR NO_CACHE)
+        find_program(clang_format_tool clang-format NO_CACHE)
+        if(NOT python_tool)
+            say("check-column-limit: skipped, python3 not found")
+        elseif(NOT clang_format_tool)
+            say("check-column-limit: skipped, clang-format not found")
+        else()
+            execute_process(
+                COMMAND "${python_tool}" -I "${ROOT_DIR}/scripts/check-column-limit.py"
+                    ${COLUMN_LIMIT} "${clang_format_tool}" ${sources}
+                WORKING_DIRECTORY "${ROOT_DIR}"
+                RESULT_VARIABLE status
+            )
+            if(NOT status EQUAL 0)
+                fail("check-column-limit failed with exit status ${status}")
+            endif()
+        endif()
+    elseif(command STREQUAL "check-asm")
+        index_sources(sources)
+        find_program(python_tool NAMES python3 python NAMES_PER_DIR NO_CACHE)
+        if(NOT python_tool)
+            say("check-asm: skipped, python3 not found")
+        else()
+            execute_process(
+                COMMAND "${python_tool}" -I "${ROOT_DIR}/scripts/check-asm.py" ${sources}
+                WORKING_DIRECTORY "${ROOT_DIR}"
+                RESULT_VARIABLE status
+            )
+            if(NOT status EQUAL 0)
+                fail("check-asm failed with exit status ${status}")
+            endif()
+        endif()
+    elseif(command STREQUAL "check-agents")
+        set(agent_files AGENTS.md CLAUDE.md GEMINI.md)
+        set(ref_hash "")
+        set(ref_name "")
+        foreach(agent_file IN LISTS agent_files)
+            set(full_path "${ROOT_DIR}/${agent_file}")
+            if(NOT EXISTS "${full_path}")
+                fail("check-agents: missing ${agent_file}")
+            endif()
+            if(IS_SYMLINK "${full_path}")
+                fail("check-agents: ${agent_file} must be a regular file, not a symlink")
+            endif()
+            file(SHA256 "${full_path}" file_hash)
+            if(ref_hash STREQUAL "")
+                set(ref_hash "${file_hash}")
+                set(ref_name "${agent_file}")
+            elseif(NOT file_hash STREQUAL ref_hash)
+                fail("check-agents: ${agent_file} differs from ${ref_name}")
+            endif()
+        endforeach()
+        say("check-agents: AGENTS.md, CLAUDE.md, and GEMINI.md are identical regular files")
+    elseif(command STREQUAL "audit")
+        find_program(python_tool NAMES python3 python NAMES_PER_DIR NO_CACHE)
+        if(NOT python_tool)
+            say("audit: skipped, python3 not found")
+        elseif(NOT EXISTS "${ROOT_DIR}/scripts/audit-binaries.py")
+            say("audit: skipped, this project has no scripts/audit-binaries.py")
+        else()
+            execute_process(
+                COMMAND "${python_tool}" -I "${ROOT_DIR}/scripts/audit-binaries.py"
+                WORKING_DIRECTORY "${ROOT_DIR}"
+                RESULT_VARIABLE status
+            )
+            if(NOT status EQUAL 0)
+                fail("audit failed with exit status ${status}")
+            endif()
+        endif()
+    elseif(command STREQUAL "info")
+        configure_preset()
+        find_program(python_tool NAMES python3 python NAMES_PER_DIR NO_CACHE)
+        if(python_tool AND EXISTS "${ROOT_DIR}/scripts/target-info.py")
+            execute_process(
+                COMMAND "${python_tool}" -I "${ROOT_DIR}/scripts/target-info.py"
+                    "${binary_dir}" "${profile}"
+                WORKING_DIRECTORY "${ROOT_DIR}"
+                RESULT_VARIABLE status
+            )
+            if(NOT status EQUAL 0)
+                fail("info failed with exit status ${status}")
+            endif()
+        else()
+            say("info: target=${preset}, build=${binary_dir_rel}, profile=${profile}")
+        endif()
+    elseif(command STREQUAL "disasm")
+        configure_preset()
+        build_config(${profile_config} ${profile})
+        find_program(objdump_tool NAMES llvm-objdump objdump NO_CACHE)
+        if(NOT objdump_tool)
+            say("disasm: skipped, llvm-objdump or objdump not found")
+        else()
+            file(GLOB_RECURSE programs
+                LIST_DIRECTORIES false
+                "${ROOT_DIR}/bin/${preset}-${profile}/*"
+            )
+            list(FILTER programs EXCLUDE REGEX "${NOT_PROGRAMS}")
+            set(disasm_count 0)
+            foreach(prog IN LISTS programs)
+                execute_process(
+                    COMMAND "${objdump_tool}" -d --source "${prog}"
+                    OUTPUT_FILE "${prog}.disasm"
+                    ERROR_QUIET
+                    RESULT_VARIABLE res
+                )
+                if(res EQUAL 0)
+                    math(EXPR disasm_count "${disasm_count} + 1")
+                endif()
+            endforeach()
+            count_text(disasm_text ${disasm_count} disassembly disassemblies)
+            say("disasm: ${disasm_text} written in bin/${preset}-${profile}/ (*.disasm)")
+        endif()
+    elseif(command STREQUAL "check")
+        configure_preset()
+        get_filename_component(cmake_bin_dir "${CMAKE_COMMAND}" DIRECTORY)
+        set(test_options "")
+        if(DEFINED target_name)
+            list(APPEND test_options -R "^${target_name}$")
+        endif()
+        if(DEFINED arg_JOBS)
+            list(APPEND test_options --parallel ${arg_JOBS})
+        endif()
+        set(passed "")
+        foreach(config IN LISTS CONFIGS)
+            string(TOLOWER "${config}" word)
+            if(config STREQUAL "Sanitize" AND NOT sanitize_ok)
+                say("check (sanitize): skipped, ${preset} cannot link -fsanitize=${sanitize}")
+                continue()
+            endif()
+            build_config(${config} ${word})
+            execute_process(
+                COMMAND "${cmake_bin_dir}/ctest" --test-dir "${binary_dir}" -C ${config} -N
+                    ${test_options}
+                OUTPUT_VARIABLE listing
+            )
+            string(REGEX MATCH "Total Tests: ([0-9]+)" ignored "${listing}")
+            set(test_count "${CMAKE_MATCH_1}")
+            if(test_count STREQUAL "" OR test_count EQUAL 0)
+                say("check (${word}): no tests defined")
+                continue()
+            endif()
+            count_text(tests_text ${test_count} test tests)
+            say("check (${word}): ctest runs ${tests_text} in ${binary_dir_rel}/")
+            set_symbolizer_environment()
+            set(options ${sanitizer_options})
+            while(options)
+                list(POP_FRONT options name value)
+                set(ENV{${name}} "${value}")
+            endwhile()
+            execute_process(
+                COMMAND "${cmake_bin_dir}/ctest" --test-dir "${binary_dir}" -C ${config}
+                    --output-on-failure ${test_options}
+                RESULT_VARIABLE result
+            )
+            if(NOT result EQUAL 0)
+                load_runner()
+                explain_test_failures(failures ${config} "check (${word})")
+                if(failures STREQUAL "")
+                    fail("tests of ${preset} (${word}) failed")
+                endif()
+                fail("tests of ${preset} (${word}) failed: ${failures}")
+            endif()
+            list(APPEND passed ${word})
+        endforeach()
+        if(passed)
+            list(JOIN passed ", " passed_text)
+            say("check: the ${passed_text} tests passed")
+        else()
+            say("check: built every mode, no tests to run")
+        endif()
+    elseif(command STREQUAL "tidy" OR command STREQUAL "clangd-check")
+        configure_preset()
+        profile_compdb(entries)
+        string(REGEX REPLACE "\n\\]$" "" merged "${entries}")
+        file(GLOB extra_compdbs "${ROOT_DIR}/build/*/compile_commands.json")
+        foreach(extra_db IN LISTS extra_compdbs)
+            if(extra_db STREQUAL "${binary_dir}/compile_commands.json")
+                continue()
+            endif()
+            merge_compdb(merged "${extra_db}")
+        endforeach()
+        set(clang_compdb "${merged}\n]\n")
+        set(clang_dir "${binary_dir}/${profile}-compdb")
+        file(MAKE_DIRECTORY "${clang_dir}")
+        file(WRITE "${clang_dir}/compile_commands.json" "${clang_compdb}")
+        string(JSON entry_count LENGTH "${entries}")
+        math(EXPR last_entry "${entry_count} - 1")
+        set(sources "")
+        foreach(i RANGE ${last_entry})
+            string(JSON file GET "${entries}" ${i} file)
+            if(file MATCHES "\\.c$" AND NOT file IN_LIST sources)
+                list(APPEND sources "${file}")
+            endif()
+        endforeach()
+        list(LENGTH sources c_entry_count)
+        if(command STREQUAL "tidy")
+            find_program(tidy_tool clang-tidy NO_CACHE)
+            if(NOT tidy_tool)
+                fail("tidy: clang-tidy not found")
+            endif()
+            set(checks "")
+            set(checks_text "the checks of .clang-tidy")
+            if(NOT EXISTS "${ROOT_DIR}/.clang-tidy")
+                set(checks
+                    "--checks=clang-analyzer-*,clang-diagnostic-*,"
+                    "-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling"
+                )
+                string(CONCAT checks ${checks})
+                set(checks_text "clang-analyzer-* and clang-diagnostic-*")
+            endif()
+            count_text(sources_text ${c_entry_count} source sources)
+            say("tidy: ${checks_text} over ${sources_text} with the ${profile} flags")
+            execute_process(
+                COMMAND "${tidy_tool}" -p "${clang_dir}" --quiet
+                    --extra-arg=-Wno-language-extension-token ${checks} ${sources}
+                WORKING_DIRECTORY "${ROOT_DIR}"
+                RESULT_VARIABLE result
+            )
+            if(NOT result EQUAL 0)
+                fail("tidy: clang-tidy reported the errors above")
+            endif()
+            say("tidy: no errors")
+        else()
+            find_program(clangd_tool clangd NO_CACHE)
+            if(NOT clangd_tool)
+                fail("clangd-check: clangd not found")
+            endif()
+            string(JSON merged_count LENGTH "${clang_compdb}")
+            math(EXPR merged_last "${merged_count} - 1")
+            set(check_files "")
+            foreach(i RANGE ${merged_last})
+                string(JSON file GET "${clang_compdb}" ${i} file)
+                if(file MATCHES "\\.c$" AND NOT file IN_LIST check_files)
+                    list(APPEND check_files "${file}")
+                endif()
+            endforeach()
+            # A header belongs to this build when its directory holds no C source or holds one that
+            # the compile database compiles; the headers of a tree for another OS stay out.
+            index_sources(indexed)
+            set(built_dirs "")
+            set(source_dirs "")
+            foreach(file IN LISTS indexed)
+                if(file MATCHES "\\.c$")
+                    get_filename_component(dir "${file}" DIRECTORY)
+                    list(APPEND source_dirs "${dir}")
+                    if("${ROOT_DIR}/${file}" IN_LIST check_files)
+                        list(APPEND built_dirs "${dir}")
+                    endif()
+                endif()
+            endforeach()
+            foreach(header IN LISTS indexed)
+                if(header MATCHES "\\.h$")
+                    get_filename_component(dir "${header}" DIRECTORY)
+                    if(dir IN_LIST built_dirs OR NOT dir IN_LIST source_dirs)
+                        list(APPEND check_files "${header}")
+                    endif()
+                endif()
+            endforeach()
+            list(LENGTH check_files file_count)
+            count_text(files_text ${file_count} file files)
+            say("clangd-check: clangd over ${files_text} with the ${profile} flags")
+            set(errors 0)
+            foreach(file IN LISTS check_files)
+                execute_process(
+                    COMMAND "${clangd_tool}" "--compile-commands-dir=${clang_dir}" "--check=${file}"
+                    WORKING_DIRECTORY "${ROOT_DIR}"
+                    OUTPUT_VARIABLE out
+                    ERROR_VARIABLE out
+                )
+                string(REGEX MATCHALL "E\\[[^\n]*" lines "${out}")
+                list(FILTER lines EXCLUDE REGEX "tweak:|Failed to resolve URI")
+                list(LENGTH lines found)
+                if(found GREATER 0)
+                    math(EXPR errors "${errors} + ${found}")
+                    echo_line("${file}:")
+                    foreach(line IN LISTS lines)
+                        echo_line("  ${line}")
+                    endforeach()
+                endif()
+            endforeach()
+            if(errors GREATER 0)
+                fail("clangd-check: clangd reported the ${errors} errors above")
+            endif()
+            say("clangd-check: no errors")
+        endif()
+    elseif(command STREQUAL "clean-index")
+        remove_globs(${INDEX_FILES})
+        say("clean-index: removed compile_commands.json, tags and cscope.*")
+    elseif(command STREQUAL "clean")
+        file(GLOB trees LIST_DIRECTORIES true "${ROOT_DIR}/build" "${ROOT_DIR}/build/*")
+        foreach(tree IN LISTS trees)
+            if(EXISTS "${tree}/CMakeCache.txt")
+                foreach(config IN LISTS CONFIGS)
+                    execute_process(
+                        COMMAND "${CMAKE_COMMAND}" --build "${tree}" --config ${config}
+                            --target clean
+                        OUTPUT_QUIET
+                        ERROR_QUIET
+                    )
+                endforeach()
+                file(RELATIVE_PATH tree_rel "${ROOT_DIR}" "${tree}")
+                say("clean: removed the build products of ${tree_rel}/")
+            endif()
+        endforeach()
+        file(REMOVE_RECURSE "${ROOT_DIR}/bin")
+        say("clean: removed bin/")
+    elseif(command STREQUAL "distclean")
+        file(REMOVE_RECURSE "${ROOT_DIR}/bin" "${ROOT_DIR}/build")
+        remove_globs(${INDEX_FILES} ${TOOL_OUTPUTS})
+        set(removed "bin/, build/, compile_commands.json, tags, cscope.*, tool outputs")
+        string(APPEND removed " (gmon.out, perf.data, uftrace.data, core, valgrind) and .cache/")
+        say("distclean: removed ${removed}")
+    else()
+        message(FATAL_ERROR "internal error: unhandled command '${command}'")
+    endif()
+endforeach()
+
+if(configured AND EXISTS "${ROOT_DIR}/compile_commands.json" AND NOT "index" IN_LIST commands)
+    profile_compdb(entries)
+    string(REGEX REPLACE "\n\\]$" "" merged "${entries}")
+    file(GLOB extra_compdbs "${ROOT_DIR}/build/*/compile_commands.json")
+    foreach(extra_db IN LISTS extra_compdbs)
+        if(extra_db STREQUAL "${binary_dir}/compile_commands.json")
+            continue()
+        endif()
+        merge_compdb(merged "${extra_db}")
+    endforeach()
+    set(entries "${merged}\n]")
+    file(WRITE "${binary_dir}/compile_commands.${profile}.json" "${entries}\n")
+    file(SHA256 "${ROOT_DIR}/compile_commands.json" old_hash)
+    file(SHA256 "${binary_dir}/compile_commands.${profile}.json" new_hash)
+    if(NOT old_hash STREQUAL new_hash)
+        file(COPY_FILE
+            "${binary_dir}/compile_commands.${profile}.json"
+            "${ROOT_DIR}/compile_commands.json"
+        )
+        string(JSON entry_count LENGTH "${entries}")
+        count_text(entries_text ${entry_count} entry entries)
+        say("compile_commands.json: ${entries_text} with the ${profile} flags, written")
+    endif()
+endif()
+
+if(configured)
+    foreach(word IN LISTS config_words)
+        file(GLOB_RECURSE leftovers "${ROOT_DIR}/bin/${preset}-${word}/*")
+        if(leftovers STREQUAL "" AND IS_DIRECTORY "${ROOT_DIR}/bin/${preset}-${word}")
+            file(REMOVE_RECURSE "${ROOT_DIR}/bin/${preset}-${word}")
+        endif()
+    endforeach()
+endif()

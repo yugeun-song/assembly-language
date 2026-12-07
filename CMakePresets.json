@@ -1,0 +1,1565 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja Multi-Config",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "environment": {
+        "CFLAGS": "",
+        "ASMFLAGS": "",
+        "LDFLAGS": "",
+        "CMAKE_TOOLCHAIN_FILE": "",
+        "CCC_OVERRIDE_OPTIONS": "#"
+      },
+      "cacheVariables": {
+        "EXPECTED_PRESET": "${presetName}",
+        "SANITIZE": "address,undefined",
+        "ENABLE_LTO": {
+          "type": "BOOL",
+          "value": "ON"
+        },
+        "CMAKE_C_FLAGS": "",
+        "CMAKE_EXE_LINKER_FLAGS": "",
+        "CMAKE_SYSROOT": ""
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
+          "copySourcesOptions": {
+            "exclusionList": [
+              ".vs",
+              ".git",
+              "out",
+              "build",
+              "bin"
+            ]
+          },
+          "rsyncCommandArgs": [
+            "-t",
+            "--delete"
+          ]
+        }
+      }
+    },
+    {
+      "name": "linux",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "Linux"
+      }
+    },
+    {
+      "name": "freebsd",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "FreeBSD"
+      }
+    },
+    {
+      "name": "openbsd",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "OpenBSD"
+      }
+    },
+    {
+      "name": "netbsd",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "NetBSD"
+      }
+    },
+    {
+      "name": "windows",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "Windows",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL"
+      },
+      "architecture": {
+        "value": "unspecified",
+        "strategy": "external"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "intelliSenseMode": "windows-clang-x64"
+        }
+      }
+    },
+    {
+      "name": "x86_64-linux-gcc",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_ASM_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "x86_64-linux-clang",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "x86_64-linux-gnu",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "x86_64-linux-gnu"
+      }
+    },
+    {
+      "name": "aarch64-linux-gcc",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "aarch64-linux-gnu-gcc",
+        "CMAKE_ASM_COMPILER": "aarch64-linux-gnu-gcc"
+      }
+    },
+    {
+      "name": "aarch64-linux-clang",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "aarch64-linux-gnu",
+        "CMAKE_SYSROOT": "/usr/aarch64-linux-gnu",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "aarch64-linux-gnu"
+      }
+    },
+    {
+      "name": "riscv64-linux-gcc",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "riscv64-linux-gnu-gcc",
+        "CMAKE_ASM_COMPILER": "riscv64-linux-gnu-gcc"
+      }
+    },
+    {
+      "name": "riscv64-linux-clang",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv64-linux-gnu",
+        "CMAKE_SYSROOT": "/usr/riscv64-linux-gnu",
+        "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "riscv64-linux-gnu",
+        "CMAKE_ASM_FLAGS": "-march=rv64gc -mabi=lp64d"
+      }
+    },
+    {
+      "name": "riscv32-linux-gcc",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "riscv32-linux-gnu-gcc",
+        "CMAKE_ASM_COMPILER": "riscv32-linux-gnu-gcc"
+      }
+    },
+    {
+      "name": "riscv32-linux-clang",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv32-linux-gnu",
+        "CMAKE_SYSROOT": "/usr/riscv32-linux-gnu",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "riscv32-linux-gnu"
+      }
+    },
+    {
+      "name": "x86_64-freebsd-clang",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "x86_64-unknown-freebsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "x86_64-unknown-freebsd"
+      }
+    },
+    {
+      "name": "x86_64-freebsd-gcc",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_ASM_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "aarch64-freebsd-clang",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "aarch64-unknown-freebsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "aarch64-unknown-freebsd"
+      }
+    },
+    {
+      "name": "aarch64-freebsd-gcc",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_ASM_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "riscv64-freebsd-clang",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv64-unknown-freebsd",
+        "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "riscv64-unknown-freebsd",
+        "CMAKE_ASM_FLAGS": "-march=rv64gc -mabi=lp64d"
+      }
+    },
+    {
+      "name": "riscv64-freebsd-gcc",
+      "inherits": "freebsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_ASM_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "x86_64-openbsd-clang",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "x86_64-unknown-openbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "x86_64-unknown-openbsd"
+      }
+    },
+    {
+      "name": "x86_64-openbsd-gcc",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "egcc",
+        "CMAKE_ASM_COMPILER": "egcc"
+      }
+    },
+    {
+      "name": "aarch64-openbsd-clang",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "aarch64-unknown-openbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "aarch64-unknown-openbsd"
+      }
+    },
+    {
+      "name": "aarch64-openbsd-gcc",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "egcc",
+        "CMAKE_ASM_COMPILER": "egcc"
+      }
+    },
+    {
+      "name": "riscv64-openbsd-clang",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv64-unknown-openbsd",
+        "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "riscv64-unknown-openbsd",
+        "CMAKE_ASM_FLAGS": "-march=rv64gc -mabi=lp64d"
+      }
+    },
+    {
+      "name": "riscv64-openbsd-gcc",
+      "inherits": "openbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "egcc",
+        "CMAKE_ASM_COMPILER": "egcc"
+      }
+    },
+    {
+      "name": "x86_64-netbsd-gcc",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_ASM_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "x86_64-netbsd-clang",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "x86_64-unknown-netbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "x86_64-unknown-netbsd"
+      }
+    },
+    {
+      "name": "aarch64-netbsd-gcc",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_ASM_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "aarch64-netbsd-clang",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "aarch64-unknown-netbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "aarch64-unknown-netbsd"
+      }
+    },
+    {
+      "name": "riscv64-netbsd-gcc",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_ASM_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "riscv64-netbsd-clang",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv64-unknown-netbsd",
+        "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "riscv64-unknown-netbsd",
+        "CMAKE_ASM_FLAGS": "-march=rv64gc -mabi=lp64d"
+      }
+    },
+    {
+      "name": "riscv32-netbsd-gcc",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_ASM_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "riscv32-netbsd-clang",
+      "inherits": "netbsd",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "riscv32",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "riscv32-unknown-netbsd",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "riscv32-unknown-netbsd"
+      }
+    },
+    {
+      "name": "x86_64-windows-clang",
+      "inherits": "windows",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_PROCESSOR": "x86_64",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_C_COMPILER_TARGET": "x86_64-pc-windows-msvc",
+        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
+        "CMAKE_ASM_COMPILER": "clang",
+        "CMAKE_ASM_COMPILER_TARGET": "x86_64-pc-windows-msvc"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "x86_64-linux-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "x86_64-linux-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-linux-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "x86_64-linux-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-linux-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "x86_64-linux-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-linux-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "x86_64-linux-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-linux-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "x86_64-linux-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-linux-clang-release",
+      "displayName": "Release",
+      "configurePreset": "x86_64-linux-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-linux-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "aarch64-linux-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-linux-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "aarch64-linux-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-linux-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "aarch64-linux-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-linux-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "aarch64-linux-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-linux-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "aarch64-linux-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-linux-clang-release",
+      "displayName": "Release",
+      "configurePreset": "aarch64-linux-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-linux-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv64-linux-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-linux-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv64-linux-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-linux-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "riscv64-linux-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-linux-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv64-linux-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-linux-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv64-linux-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-linux-clang-release",
+      "displayName": "Release",
+      "configurePreset": "riscv64-linux-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv32-linux-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv32-linux-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv32-linux-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv32-linux-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv32-linux-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "riscv32-linux-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv32-linux-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv32-linux-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv32-linux-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv32-linux-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv32-linux-clang-release",
+      "displayName": "Release",
+      "configurePreset": "riscv32-linux-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-freebsd-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "x86_64-freebsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-freebsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "x86_64-freebsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-freebsd-clang-release",
+      "displayName": "Release",
+      "configurePreset": "x86_64-freebsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-freebsd-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "x86_64-freebsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-freebsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "x86_64-freebsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-freebsd-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "x86_64-freebsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-freebsd-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "aarch64-freebsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-freebsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "aarch64-freebsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-freebsd-clang-release",
+      "displayName": "Release",
+      "configurePreset": "aarch64-freebsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-freebsd-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "aarch64-freebsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-freebsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "aarch64-freebsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-freebsd-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "aarch64-freebsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-freebsd-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv64-freebsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-freebsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv64-freebsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-freebsd-clang-release",
+      "displayName": "Release",
+      "configurePreset": "riscv64-freebsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-freebsd-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv64-freebsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-freebsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv64-freebsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-freebsd-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "riscv64-freebsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-openbsd-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "x86_64-openbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-openbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "x86_64-openbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-openbsd-clang-release",
+      "displayName": "Release",
+      "configurePreset": "x86_64-openbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-openbsd-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "x86_64-openbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-openbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "x86_64-openbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-openbsd-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "x86_64-openbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-openbsd-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "aarch64-openbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-openbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "aarch64-openbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-openbsd-clang-release",
+      "displayName": "Release",
+      "configurePreset": "aarch64-openbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-openbsd-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "aarch64-openbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-openbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "aarch64-openbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-openbsd-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "aarch64-openbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-openbsd-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv64-openbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-openbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv64-openbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-openbsd-clang-release",
+      "displayName": "Release",
+      "configurePreset": "riscv64-openbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-openbsd-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv64-openbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-openbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv64-openbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-openbsd-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "riscv64-openbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-netbsd-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "x86_64-netbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-netbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "x86_64-netbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-netbsd-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "x86_64-netbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-netbsd-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "x86_64-netbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-netbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "x86_64-netbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-netbsd-clang-release",
+      "displayName": "Release",
+      "configurePreset": "x86_64-netbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-netbsd-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "aarch64-netbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-netbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "aarch64-netbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-netbsd-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "aarch64-netbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-netbsd-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "aarch64-netbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-netbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "aarch64-netbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-netbsd-clang-release",
+      "displayName": "Release",
+      "configurePreset": "aarch64-netbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-netbsd-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv64-netbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-netbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv64-netbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-netbsd-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "riscv64-netbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-netbsd-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv64-netbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-netbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv64-netbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-netbsd-clang-release",
+      "displayName": "Release",
+      "configurePreset": "riscv64-netbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv32-netbsd-gcc-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv32-netbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv32-netbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv32-netbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv32-netbsd-gcc-release",
+      "displayName": "Release",
+      "configurePreset": "riscv32-netbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv32-netbsd-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "riscv32-netbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv32-netbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "riscv32-netbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv32-netbsd-clang-release",
+      "displayName": "Release",
+      "configurePreset": "riscv32-netbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-windows-clang-debug",
+      "displayName": "Debug",
+      "configurePreset": "x86_64-windows-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-windows-clang-sanitize",
+      "displayName": "Sanitize",
+      "configurePreset": "x86_64-windows-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-windows-clang-release",
+      "displayName": "Release",
+      "configurePreset": "x86_64-windows-clang",
+      "configuration": "Release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "test-base",
+      "hidden": true,
+      "output": {
+        "outputOnFailure": true
+      },
+      "environment": {
+        "UBSAN_OPTIONS": "print_stacktrace=1"
+      }
+    },
+    {
+      "name": "test-leaks",
+      "hidden": true,
+      "inherits": "test-base",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=1"
+      }
+    },
+    {
+      "name": "x86_64-linux-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-linux-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-linux-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-linux-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-linux-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-linux-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-linux-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-linux-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-linux-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-linux-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-linux-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-linux-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-linux-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-linux-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-linux-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-linux-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-linux-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-linux-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-linux-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-linux-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-linux-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-linux-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-linux-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-linux-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-linux-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-linux-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-linux-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-linux-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-linux-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-linux-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-linux-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-linux-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-linux-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-linux-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-linux-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-linux-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv32-linux-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-linux-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv32-linux-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-linux-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv32-linux-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-linux-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv32-linux-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-linux-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv32-linux-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-linux-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv32-linux-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-linux-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-freebsd-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-freebsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-freebsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-freebsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-freebsd-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-freebsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-freebsd-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-freebsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-freebsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-freebsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-freebsd-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-freebsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-freebsd-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-freebsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-freebsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-freebsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-freebsd-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-freebsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-freebsd-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-freebsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-freebsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-freebsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-freebsd-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-freebsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-freebsd-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-freebsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-freebsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-freebsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-freebsd-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-freebsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-freebsd-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-freebsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-freebsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-freebsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-freebsd-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-freebsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-openbsd-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-openbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-openbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-openbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-openbsd-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-openbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-openbsd-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-openbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-openbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-openbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-openbsd-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-openbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-openbsd-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-openbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-openbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-openbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-openbsd-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-openbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-openbsd-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-openbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-openbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-openbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-openbsd-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-openbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-openbsd-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-openbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-openbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-openbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-openbsd-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-openbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-openbsd-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-openbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-openbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-openbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-openbsd-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-openbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-netbsd-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-netbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-netbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-netbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-netbsd-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-netbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-netbsd-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-netbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-netbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-netbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-netbsd-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "x86_64-netbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-netbsd-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-netbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-netbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-netbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-netbsd-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-netbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "aarch64-netbsd-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-netbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aarch64-netbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-netbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "aarch64-netbsd-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "aarch64-netbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-netbsd-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-netbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-netbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-netbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-netbsd-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-netbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv64-netbsd-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-netbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv64-netbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-netbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv64-netbsd-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv64-netbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv32-netbsd-gcc-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-netbsd-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv32-netbsd-gcc-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-netbsd-gcc",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv32-netbsd-gcc-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-netbsd-gcc",
+      "configuration": "Release"
+    },
+    {
+      "name": "riscv32-netbsd-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-netbsd-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "riscv32-netbsd-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-netbsd-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "riscv32-netbsd-clang-release",
+      "displayName": "Release",
+      "inherits": "test-leaks",
+      "configurePreset": "riscv32-netbsd-clang",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86_64-windows-clang-debug",
+      "displayName": "Debug",
+      "inherits": "test-base",
+      "configurePreset": "x86_64-windows-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "x86_64-windows-clang-sanitize",
+      "displayName": "Sanitize",
+      "inherits": "test-base",
+      "configurePreset": "x86_64-windows-clang",
+      "configuration": "Sanitize"
+    },
+    {
+      "name": "x86_64-windows-clang-release",
+      "displayName": "Release",
+      "inherits": "test-base",
+      "configurePreset": "x86_64-windows-clang",
+      "configuration": "Release"
+    }
+  ]
+}
