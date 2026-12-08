@@ -2,6 +2,7 @@
 
 .section .text.boot, "ax", %progbits
 SYM_FUNC_START(bare_start)
+    /* Use the stack of the current exception level selected by the QEMU board. */
     msr daifset, #0xf
     msr spsel, #1
     ldr x9, =bare_stack_top

@@ -12,6 +12,7 @@
 .equ CODE_SELECTOR, 8
 .equ DATA_SELECTOR, 16
 
+/* QEMU uses the PVH note to enter bare_start in 32-bit protected mode with paging off. */
 .section .note.pvh, "a", @note
 .balign 4
 .long 4, 4, XEN_ELFNOTE_PHYS32_ENTRY
@@ -72,6 +73,7 @@ pdpt:
 .long page_directory + PAGE_TABLE_FLAGS, 0
 .zero (PAGE_ENTRIES - 1) * 8
 page_directory:
+/* The initial page directory identity-maps only the lowest 1 GiB. */
 .set page, 0
 .rept PAGE_ENTRIES
 .quad (page * LARGE_PAGE_SIZE) | LARGE_PAGE_FLAGS
