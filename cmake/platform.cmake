@@ -18,7 +18,7 @@ function(record_program path)
     endif()
     set(static false)
     set(hosted true)
-    if(ARG_NO_GPROF OR ARG_FREESTANDING)
+    if(ARG_NO_GPROF OR ARG_FREESTANDING OR NOT GPROF_FLAGS)
         set(gprof false)
     endif()
     if(ARG_STATIC OR ARG_FREESTANDING)
@@ -172,6 +172,7 @@ set(C_DIALECTS ${TARGET_CC} ${FLAG_SYNTAX})
 list(REMOVE_DUPLICATES C_DIALECTS)
 
 include("${CMAKE_CURRENT_LIST_DIR}/host.cmake")
+family_link_flags(CMAKE_EXE_LINKER_FLAGS "${TARGET_CC}" "${TARGET_OS}" "${CMAKE_EXE_LINKER_FLAGS}")
 separate_arguments(target_flags NATIVE_COMMAND "${CMAKE_C_COMPILER_ARG1} ${CMAKE_C_FLAGS}")
 if(CMAKE_SYSROOT_COMPILE)
     list(APPEND target_flags "--sysroot=${CMAKE_SYSROOT_COMPILE}")
@@ -387,8 +388,10 @@ report("target"
 )
 report("baseline ISA extensions" "${isa_shown}")
 
-# CMake leaves the implicit include directories of a clang with the MSVC ABI empty, so the file
-# API hands IDEs such as Visual Studio no system headers. The search list of clang fills them.
+# CMake leaves the implicit include directories of a clang with the MSVC ABI empty, and Visual
+# Studio IntelliSense does not load system headers from toolchains-v1.json alone when vcvarsall
+# is not sourced. Discovering clang's real search list and passing it to include_directories(SYSTEM)
+# exposes the SDK and CRT headers in each target's File API compile group without hardcoding paths.
 if(TARGET_OS STREQUAL "windows" AND "${CMAKE_C_IMPLICIT_INCLUDE_DIRECTORIES}" STREQUAL "")
     set(search_probe "${CMAKE_BINARY_DIR}/CMakeFiles/include-search.c")
     file(WRITE "${search_probe}" "")
@@ -401,16 +404,29 @@ if(TARGET_OS STREQUAL "windows" AND "${CMAKE_C_IMPLICIT_INCLUDE_DIRECTORIES}" ST
         COMMAND ${search_command} ${search_flags} -E -v "${search_probe}"
         OUTPUT_QUIET
         ERROR_VARIABLE search_output
+        RESULT_VARIABLE search_result
     )
-    string(REGEX MATCH "search starts here:\n(.*)\nEnd of search list" ignored "${search_output}")
-    string(REPLACE "\n" ";" search_lines "${CMAKE_MATCH_1}")
+    string(REPLACE "\r\n" "\n" search_output "${search_output}")
     set(search_dirs "")
-    foreach(line IN LISTS search_lines)
-        string(STRIP "${line}" line)
-        file(TO_CMAKE_PATH "${line}" line)
-        if(IS_DIRECTORY "${line}")
-            list(APPEND search_dirs "${line}")
-        endif()
-    endforeach()
-    set(CMAKE_C_IMPLICIT_INCLUDE_DIRECTORIES ${search_dirs})
+    if(search_result EQUAL 0
+       AND search_output MATCHES "search starts here:[ \t]*\n(.*)\n[ \t]*End of search list")
+        string(REPLACE "\n" ";" search_lines "${CMAKE_MATCH_1}")
+        foreach(line IN LISTS search_lines)
+            string(STRIP "${line}" line)
+            file(TO_CMAKE_PATH "${line}" line)
+            if(IS_DIRECTORY "${line}")
+                list(APPEND search_dirs "${line}")
+            endif()
+        endforeach()
+    endif()
+    if(search_dirs)
+        include_directories(SYSTEM ${search_dirs})
+    else()
+        list(JOIN search_command " " search_command_text)
+        message(WARNING
+            "could not detect Windows system include directories from "
+            "'${search_command_text} -E -v' (exit ${search_result}); "
+            "IDE IntelliSense may not find standard headers"
+        )
+    endif()
 endif()

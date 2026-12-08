@@ -18,7 +18,7 @@ cmake -P build.cmake -- [command ...] [preset] [PROFILE=debug|sanitize|release] 
 
 All C units compile as GNU11 (`-std=gnu11`) with `-Wall -Wextra -pedantic -Wshadow -Wno-unused-parameter -Wformat -Werror=format-security`. `cmake/flags.cmake` probes every flag under `-Werror` (link flags under `-Wl,--fatal-warnings`) and drops unsupported ones.
 
-- **Debug**: `-O0 -ggdb3 -fdebug-macro -fno-builtin -fno-inline -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-optimize-sibling-calls -fasynchronous-unwind-tables -fno-eliminate-unused-debug-types -fkeep-* -grecord-gcc-switches -ffp-contract=off -mno-relax -fno-pie -pg`, with default hardening disabled (`-fno-stack-protector -fno-stack-clash-protection -fcf-protection=none -mbranch-protection=none -fno-ret-protector -U_FORTIFY_SOURCE`), linked `-no-pie -rdynamic -Wl,--build-id`.
+- **Debug**: `-O0 -ggdb3 -fdebug-macro -fno-builtin -fno-inline -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-optimize-sibling-calls -fasynchronous-unwind-tables -fno-eliminate-unused-debug-types -fkeep-* -grecord-gcc-switches -ffp-contract=off -mno-relax -fno-pie`, with default hardening disabled (`-fno-stack-protector -fno-stack-clash-protection -fcf-protection=none -mbranch-protection=none -fno-ret-protector -U_FORTIFY_SOURCE`), linked `-no-pie -rdynamic -Wl,--build-id`.
 - **Sanitize**: Debug plus `-fsanitize=<SANITIZE> -fno-sanitize-recover=all` (`address,undefined` by default). Sanitizers instrument C code only (`.S` and inline `asm` are unchecked); `NOSTDLIB` targets pass `-fno-sanitize=all`. Cross toolchains without sanitizer runtimes skip Sanitize with a note.
 - **Release**: `-O2 -g -fexceptions -fasynchronous-unwind-tables -fstack-protector-strong -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fcf-protection=full -mbranch-protection=standard -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -DNDEBUG -fPIE`, linked `-pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,pack-relative-relocs -Wl,--as-needed -Wl,--build-id`, with LTO (`-DENABLE_LTO=OFF` disables LTO).
 
@@ -51,7 +51,7 @@ On Linux, `CONTAINER[=debian|fedora|alpine|<image>]` and `CONTAINER_ARCH=<arch>`
 commands in a container. Each copy keeps its own build products for incremental builds and
 restores executable permissions from the Git index.
 Use `./build.ps1 -h WSL` or `./build.sh -h CONTAINER` for the paths inside that environment.
-[Upstream build driver](https://github.com/yugeun-song/c-programming/blob/63f0e8090fef45a1bbdadf3f162fd87db0740b18/README.md#build-and-run).
+[Upstream build driver](https://github.com/yugeun-song/c-programming/blob/71d1cb82e770e696935028cabf3c449417e6a2ae/README.md#build-and-run).
 
 ### Native selection and cross-build checks
 

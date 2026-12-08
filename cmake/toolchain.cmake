@@ -1,5 +1,60 @@
-# Check the selected compiler and runtime when explicitly requested by doctor.
-if(NOT CMAKE_C_COMPILER)
+# Resolve the preset before project(). Only doctor runs the separate runtime check.
+include("${CMAKE_CURRENT_LIST_DIR}/host.cmake")
+
+# A preset names its compiler, such as gcc or clang, and leaves out what depends on the host,
+# such as the path of the compiler and the sysroot and the linker of a cross build. Every
+# configure of a preset finds them here, so that the build script, Visual Studio and cmake
+# --preset build it with the same toolchain. PROJECT_CC is a compiler that the user named.
+if(EXPECTED_PRESET MATCHES "^[a-z0-9_]+-[a-z0-9_]+-[a-z0-9_]+$")
+    resolve_preset_toolchain(toolchain "${EXPECTED_PRESET}" "${CMAKE_C_COMPILER}" "${PROJECT_CC}"
+        "${CMAKE_C_COMPILER_TARGET}" "${CMAKE_EXE_LINKER_FLAGS}" "${CMAKE_SYSROOT}"
+    )
+    if(toolchain_COMPILER STREQUAL "" AND DEFINED TOOLCHAIN_CAUSE_FILE)
+        file(WRITE "${TOOLCHAIN_CAUSE_FILE}" "${toolchain_REASON}")
+        return()
+    elseif(toolchain_COMPILER STREQUAL "")
+        message(FATAL_ERROR
+            "this toolchain cannot build programs for ${EXPECTED_PRESET}: ${toolchain_REASON}"
+        )
+    endif()
+    set(CMAKE_C_COMPILER "${toolchain_COMPILER}")
+    set(CMAKE_EXE_LINKER_FLAGS "${toolchain_LINK_FLAGS}")
+    set(CMAKE_SYSROOT "${toolchain_SYSROOT}")
+    if(NOT CMAKE_SCRIPT_MODE_FILE AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|FreeBSD|OpenBSD|NetBSD)$")
+        string(REGEX REPLACE "^.*-" "" toolchain_family "${EXPECTED_PRESET}")
+        foreach(role IN ITEMS ar ranlib nm objcopy objdump readelf strip)
+            string(TOUPPER "${role}" variable)
+            if(NOT CMAKE_${variable})
+                family_program(program "${toolchain_COMPILER}" "${toolchain_family}" "${role}")
+                if(NOT program)
+                    set(program "${program_NAME}")
+                endif()
+                set(CMAKE_${variable} "${program}" CACHE FILEPATH "Target ${role}" FORCE)
+            endif()
+        endforeach()
+    endif()
+    # The doctor command of build.cmake runs this file as a script, which has no cache.
+    if(NOT CMAKE_SCRIPT_MODE_FILE)
+        set(CMAKE_C_COMPILER "${toolchain_COMPILER}" CACHE FILEPATH "C compiler" FORCE)
+        if(NOT CMAKE_ASM_COMPILER)
+            set(CMAKE_ASM_COMPILER "${toolchain_COMPILER}" CACHE FILEPATH "ASM compiler" FORCE)
+        endif()
+        set(CMAKE_EXE_LINKER_FLAGS "${toolchain_LINK_FLAGS}" CACHE STRING
+            "Flags used by the linker during all build types." FORCE
+        )
+        set(CMAKE_SYSROOT "${toolchain_SYSROOT}" CACHE STRING "Sysroot of the target" FORCE)
+        if(NOT toolchain_RC_COMPILER STREQUAL "" AND NOT CMAKE_RC_COMPILER)
+            set(CMAKE_RC_COMPILER "${toolchain_RC_COMPILER}" CACHE FILEPATH "RC compiler")
+        endif()
+    endif()
+endif()
+if(NOT CMAKE_SCRIPT_MODE_FILE AND NOT CMAKE_MAKE_PROGRAM)
+    generator_program(toolchain_generator "${CMAKE_GENERATOR}")
+    if(toolchain_generator_BUNDLED)
+        set(CMAKE_MAKE_PROGRAM "${toolchain_generator}" CACHE FILEPATH "Build tool" FORCE)
+    endif()
+endif()
+if(NOT DEFINED TOOLCHAIN_CAUSE_FILE OR NOT CMAKE_C_COMPILER)
     return()
 endif()
 
@@ -22,7 +77,6 @@ get_filename_component(toolchain_compiler_name "${toolchain_compiler}" NAME_WE)
 
 set(toolchain_dir "${CMAKE_BINARY_DIR}/CMakeFiles/toolchain-check")
 file(MAKE_DIRECTORY "${toolchain_dir}")
-include("${CMAKE_CURRENT_LIST_DIR}/host.cmake")
 file(WRITE "${toolchain_dir}/probe.c"
     "#include <stdio.h>\n\nint main(void)\n{\n    return puts(\"\") == EOF;\n}\n"
 )
@@ -73,9 +127,9 @@ if(toolchain_result EQUAL 0)
     if(NOT PROJECT_LIBC)
         return()
     endif()
-    find_program(libc_readelf NAMES llvm-readelf readelf NO_CACHE)
+    family_program(libc_readelf "${toolchain_compiler}" "${detected_FAMILY}" readelf)
     if(NOT libc_readelf)
-        set(toolchain_cause "LIBC=${PROJECT_LIBC} needs llvm-readelf or readelf")
+        set(toolchain_cause "LIBC=${PROJECT_LIBC} needs ${libc_readelf_NAME}")
     else()
         include("${CMAKE_CURRENT_LIST_DIR}/check-elf-libc.cmake")
         elf_libc_error(toolchain_cause "${toolchain_dir}/probe.out" "${PROJECT_LIBC}" "${libc_readelf}")

@@ -15,6 +15,8 @@
       },
       "cacheVariables": {
         "EXPECTED_PRESET": "${presetName}",
+        "PROJECT_CC": "",
+        "CMAKE_ASM_COMPILER": "",
         "SANITIZE": "address,undefined",
         "ENABLE_LTO": {
           "type": "BOOL",
@@ -22,7 +24,19 @@
         },
         "CMAKE_C_FLAGS": "",
         "CMAKE_EXE_LINKER_FLAGS": "",
-        "CMAKE_SYSROOT": ""
+        "CMAKE_SYSROOT": "",
+        "PROJECT_LIBC": "",
+        "PROJECT_RUNNER": "",
+        "PROJECT_QEMU_USER": "",
+        "PROJECT_QEMU_SYSROOT": "",
+        "CMAKE_AR": "",
+        "CMAKE_RANLIB": "",
+        "CMAKE_NM": "",
+        "CMAKE_OBJDUMP": "",
+        "CMAKE_READELF": "",
+        "CMAKE_STRIP": "",
+        "CMAKE_OBJCOPY": "",
+        "PROJECT_REQUIRE_LTO": "OFF"
       },
       "vendor": {
         "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
@@ -48,6 +62,13 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_SYSTEM_NAME": "Linux"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Linux"
+          ]
+        }
       }
     },
     {
@@ -56,6 +77,13 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_SYSTEM_NAME": "FreeBSD"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Linux"
+          ]
+        }
       }
     },
     {
@@ -64,6 +92,13 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_SYSTEM_NAME": "OpenBSD"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Linux"
+          ]
+        }
       }
     },
     {
@@ -72,6 +107,13 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_SYSTEM_NAME": "NetBSD"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Linux"
+          ]
+        }
       }
     },
     {
@@ -88,6 +130,9 @@
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Windows"
+          ],
           "intelliSenseMode": "windows-clang-x64"
         }
       }
@@ -97,8 +142,7 @@
       "inherits": "linux",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "x86_64",
-        "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_ASM_COMPILER": "gcc"
+        "CMAKE_C_COMPILER": "gcc"
       }
     },
     {
@@ -108,7 +152,6 @@
         "CMAKE_SYSTEM_PROCESSOR": "x86_64",
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "x86_64-linux-gnu",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "x86_64-linux-gnu"
       }
     },
@@ -117,8 +160,7 @@
       "inherits": "linux",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "aarch64",
-        "CMAKE_C_COMPILER": "aarch64-linux-gnu-gcc",
-        "CMAKE_ASM_COMPILER": "aarch64-linux-gnu-gcc"
+        "CMAKE_C_COMPILER": "aarch64-linux-gnu-gcc"
       }
     },
     {
@@ -128,9 +170,6 @@
         "CMAKE_SYSTEM_PROCESSOR": "aarch64",
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "aarch64-linux-gnu",
-        "CMAKE_SYSROOT": "/usr/aarch64-linux-gnu",
-        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "aarch64-linux-gnu"
       }
     },
@@ -139,8 +178,7 @@
       "inherits": "linux",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "riscv64",
-        "CMAKE_C_COMPILER": "riscv64-linux-gnu-gcc",
-        "CMAKE_ASM_COMPILER": "riscv64-linux-gnu-gcc"
+        "CMAKE_C_COMPILER": "riscv64-linux-gnu-gcc"
       }
     },
     {
@@ -150,10 +188,7 @@
         "CMAKE_SYSTEM_PROCESSOR": "riscv64",
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "riscv64-linux-gnu",
-        "CMAKE_SYSROOT": "/usr/riscv64-linux-gnu",
         "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
-        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "riscv64-linux-gnu",
         "CMAKE_ASM_FLAGS": "-march=rv64gc -mabi=lp64d"
       }
@@ -163,8 +198,7 @@
       "inherits": "linux",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "riscv32",
-        "CMAKE_C_COMPILER": "riscv32-linux-gnu-gcc",
-        "CMAKE_ASM_COMPILER": "riscv32-linux-gnu-gcc"
+        "CMAKE_C_COMPILER": "riscv32-linux-gnu-gcc"
       }
     },
     {
@@ -174,9 +208,6 @@
         "CMAKE_SYSTEM_PROCESSOR": "riscv32",
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "riscv32-linux-gnu",
-        "CMAKE_SYSROOT": "/usr/riscv32-linux-gnu",
-        "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "riscv32-linux-gnu"
       }
     },
@@ -188,7 +219,6 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "x86_64-unknown-freebsd",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "x86_64-unknown-freebsd"
       }
     },
@@ -197,8 +227,7 @@
       "inherits": "freebsd",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "x86_64",
-        "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_ASM_COMPILER": "gcc"
+        "CMAKE_C_COMPILER": "gcc"
       }
     },
     {
@@ -209,7 +238,6 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "aarch64-unknown-freebsd",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "aarch64-unknown-freebsd"
       }
     },
@@ -218,8 +246,7 @@
       "inherits": "freebsd",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "aarch64",
-        "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_ASM_COMPILER": "gcc"
+        "CMAKE_C_COMPILER": "gcc"
       }
     },
     {
@@ -231,7 +258,6 @@
         "CMAKE_C_COMPILER_TARGET": "riscv64-unknown-freebsd",
         "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "riscv64-unknown-freebsd",
         "CMAKE_ASM_FLAGS": "-march=rv64gc -mabi=lp64d"
       }
@@ -241,8 +267,7 @@
       "inherits": "freebsd",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "riscv64",
-        "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_ASM_COMPILER": "gcc"
+        "CMAKE_C_COMPILER": "gcc"
       }
     },
     {
@@ -253,7 +278,6 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "x86_64-unknown-openbsd",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "x86_64-unknown-openbsd"
       }
     },
@@ -262,8 +286,7 @@
       "inherits": "openbsd",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "x86_64",
-        "CMAKE_C_COMPILER": "egcc",
-        "CMAKE_ASM_COMPILER": "egcc"
+        "CMAKE_C_COMPILER": "egcc"
       }
     },
     {
@@ -274,7 +297,6 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "aarch64-unknown-openbsd",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "aarch64-unknown-openbsd"
       }
     },
@@ -283,8 +305,7 @@
       "inherits": "openbsd",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "aarch64",
-        "CMAKE_C_COMPILER": "egcc",
-        "CMAKE_ASM_COMPILER": "egcc"
+        "CMAKE_C_COMPILER": "egcc"
       }
     },
     {
@@ -296,7 +317,6 @@
         "CMAKE_C_COMPILER_TARGET": "riscv64-unknown-openbsd",
         "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "riscv64-unknown-openbsd",
         "CMAKE_ASM_FLAGS": "-march=rv64gc -mabi=lp64d"
       }
@@ -306,8 +326,7 @@
       "inherits": "openbsd",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "riscv64",
-        "CMAKE_C_COMPILER": "egcc",
-        "CMAKE_ASM_COMPILER": "egcc"
+        "CMAKE_C_COMPILER": "egcc"
       }
     },
     {
@@ -315,8 +334,7 @@
       "inherits": "netbsd",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "x86_64",
-        "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_ASM_COMPILER": "gcc"
+        "CMAKE_C_COMPILER": "gcc"
       }
     },
     {
@@ -327,7 +345,6 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "x86_64-unknown-netbsd",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "x86_64-unknown-netbsd"
       }
     },
@@ -336,8 +353,7 @@
       "inherits": "netbsd",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "aarch64",
-        "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_ASM_COMPILER": "gcc"
+        "CMAKE_C_COMPILER": "gcc"
       }
     },
     {
@@ -348,7 +364,6 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "aarch64-unknown-netbsd",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "aarch64-unknown-netbsd"
       }
     },
@@ -357,8 +372,7 @@
       "inherits": "netbsd",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "riscv64",
-        "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_ASM_COMPILER": "gcc"
+        "CMAKE_C_COMPILER": "gcc"
       }
     },
     {
@@ -370,7 +384,6 @@
         "CMAKE_C_COMPILER_TARGET": "riscv64-unknown-netbsd",
         "CMAKE_C_FLAGS": "-march=rv64gc -mabi=lp64d",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "riscv64-unknown-netbsd",
         "CMAKE_ASM_FLAGS": "-march=rv64gc -mabi=lp64d"
       }
@@ -380,8 +393,7 @@
       "inherits": "netbsd",
       "cacheVariables": {
         "CMAKE_SYSTEM_PROCESSOR": "riscv32",
-        "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_ASM_COMPILER": "gcc"
+        "CMAKE_C_COMPILER": "gcc"
       }
     },
     {
@@ -392,7 +404,6 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "riscv32-unknown-netbsd",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "riscv32-unknown-netbsd"
       }
     },
@@ -404,7 +415,6 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_C_COMPILER_TARGET": "x86_64-pc-windows-msvc",
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
-        "CMAKE_ASM_COMPILER": "clang",
         "CMAKE_ASM_COMPILER_TARGET": "x86_64-pc-windows-msvc"
       }
     }

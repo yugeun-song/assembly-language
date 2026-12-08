@@ -221,7 +221,7 @@ else the choice of the toolchain):
   WINSDK_VERSION=<ver>   windows: Windows SDK version
   TARGET=<dir>/<name>    the one program for the build commands, check, run and debugger
   ARGS=<arguments>       arguments of the program for run and debugger
-  DEBUGGER=<name|path>   debugger for debugger (gdb; lldb for macos; Visual Studio for windows)
+  DEBUGGER=<name|path>   debugger override (default: GCC uses GDB, Clang uses LLDB)
   RUNNER=<command>      command prefix for run and check, for example wine or a guest launcher
   GDB_SOCKET=<path>     debugger, qemu-system, bare-run: wait for GDB or LLDB on a new Unix socket
   QEMU_USER=on          force QEMU user mode for run, debugger or check on Linux
@@ -1037,6 +1037,24 @@ macro(load_runner)
     cache_entry(run_reason RUN_REASON)
 endmacro()
 
+function(analysis_program out name)
+    preset_value(${preset} binary_dir binaryDir)
+    string(REPLACE "\${sourceDir}" "${ROOT_DIR}" binary_dir "${binary_dir}")
+    string(REPLACE "\${presetName}" "${preset}" binary_dir "${binary_dir}")
+    cmake_path(ABSOLUTE_PATH binary_dir BASE_DIRECTORY "${ROOT_DIR}" NORMALIZE)
+    set(compiler "")
+    if(EXISTS "${binary_dir}/CMakeCache.txt")
+        cache_entry(compiler CMAKE_C_COMPILER)
+    endif()
+    if(compiler STREQUAL "")
+        preset_requirements(${preset} need)
+        set(compiler "${need_COMPILER}")
+    endif()
+    family_program(tool "${compiler}" "${preset_cc}" "${name}")
+    set(${out} "${tool}" PARENT_SCOPE)
+    set(${out}_NAME "${tool_NAME}" PARENT_SCOPE)
+endfunction()
+
 # A path in a flag string, quoted when it holds a space.
 function(flag_path out path)
     file(TO_CMAKE_PATH "${path}" path)
@@ -1050,7 +1068,11 @@ endfunction()
 # preset. Each argument goes to every configure, so a variable that a later command line omits
 # returns to the value of the preset.
 function(configure_definitions out)
-    set(definitions "-DSANITIZE=${sanitize}" "-DENABLE_LTO=${lto}")
+    set(require_lto OFF)
+    if(DEFINED arg_LTO AND lto)
+        set(require_lto ON)
+    endif()
+    set(definitions "-DSANITIZE=${sanitize}" "-DENABLE_LTO=${lto}" "-DPROJECT_REQUIRE_LTO=${require_lto}")
     list(APPEND definitions
         "-DPROJECT_LIBC=${arg_LIBC}"
         "-DPROJECT_RUNNER=${arg_RUNNER}"
@@ -1058,7 +1080,6 @@ function(configure_definitions out)
         "-DPROJECT_QEMU_SYSROOT=${arg_QEMU_SYSROOT}"
     )
 
-    preset_value(${preset} preset_compiler cacheVariables CMAKE_C_COMPILER)
     set(compiler "")
     set(is_native FALSE)
     if(preset_os STREQUAL host_os_lower AND preset_arch STREQUAL host_arch)
@@ -1068,18 +1089,8 @@ function(configure_definitions out)
         set(compiler "${arg_CC}")
     elseif(DEFINED selected_compiler)
         set(compiler "${selected_compiler}")
-    elseif(preset_cc STREQUAL "gcc")
-        preset_gcc(host_gcc ${preset_arch} ${preset_os} ${is_native} "${preset_compiler}")
-        if(NOT host_gcc STREQUAL preset_compiler)
-            set(compiler "${host_gcc}")
-        endif()
     endif()
-    if(NOT compiler STREQUAL "")
-        list(APPEND definitions
-            "-DCMAKE_C_COMPILER=${compiler}"
-            "-DCMAKE_ASM_COMPILER=${compiler}"
-        )
-    endif()
+    list(APPEND definitions "-DPROJECT_CC=${compiler}")
     set(triple "${arg_TRIPLE}")
     if(triple STREQUAL "" AND arg_LIBC STREQUAL "musl" AND preset_cc STREQUAL "clang")
         set(triple "${preset_arch}-linux-musl")
@@ -1137,11 +1148,6 @@ function(configure_definitions out)
     elseif(NOT target_sysroot STREQUAL "" OR (is_native AND preset_os STREQUAL "linux"))
         list(APPEND definitions "-DCMAKE_SYSROOT=${target_sysroot}")
     endif()
-    if(NOT is_native AND preset_cc STREQUAL "clang" AND preset_os STREQUAL "linux"
-       AND link_flags STREQUAL "")
-        set(link_flags "-fuse-ld=lld")
-    endif()
-
     set(assembler "${arg_AS}")
     if(DEFINED arg_BINUTILS)
         if(assembler STREQUAL "integrated")
@@ -1452,14 +1458,26 @@ foreach(command IN LISTS commands)
             endif()
             string(JSON compile_command GET "${entries}" ${i} command)
             separate_arguments(words UNIX_COMMAND "${compile_command}")
+            set(kept_words "")
+            set(take_next FALSE)
             foreach(word IN LISTS words)
+                if(take_next)
+                    list(APPEND kept_words "${word}")
+                    set(take_next FALSE)
+                    continue()
+                endif()
                 if(word MATCHES "^-std=(c|gnu)([0-9]+)$")
                     set(cppcheck_standard "--std=c${CMAKE_MATCH_2}")
                 endif()
+                if(word STREQUAL "-isystem" OR word STREQUAL "-I"
+                   OR word MATCHES "^-Xmicrosoft-")
+                    list(APPEND kept_words "${word}")
+                    set(take_next TRUE)
+                elseif(word MATCHES "^(--target=|-march=|-mabi=|--sysroot=|-std=|-D|-U|-I|-isystem)")
+                    list(APPEND kept_words "${word}")
+                endif()
             endforeach()
-            list(FILTER words INCLUDE
-                REGEX "^(--target=|-march=|-mabi=|--sysroot=|-std=|-D|-U|-I|-isystem)"
-            )
+            set(words "${kept_words}")
             list(APPEND sources "${file}")
             if(clang_tool)
                 execute_process(
@@ -1684,10 +1702,11 @@ foreach(command IN LISTS commands)
     elseif(command STREQUAL "disasm")
         configure_preset()
         build_config(${profile_config} ${profile})
-        find_program(objdump_tool NAMES llvm-objdump objdump NO_CACHE)
+        analysis_program(objdump_tool objdump)
         if(NOT objdump_tool)
-            say("disasm: skipped, llvm-objdump or objdump not found")
+            fail("disasm: ${objdump_tool_NAME} is required for ${preset}")
         else()
+            say("disasm: using ${objdump_tool}")
             file(GLOB_RECURSE programs
                 LIST_DIRECTORIES false
                 "${ROOT_DIR}/bin/${preset}/${profile}/*"
