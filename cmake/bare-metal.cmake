@@ -66,6 +66,7 @@ function(build_bare_metal out)
             -msmall-data-limit=0 -mno-relax)
     endif()
 
+    # Use the same preset and tool overrides as the hosted driver for the freestanding link.
     preset_value(${preset} C_COMPILER cacheVariables CMAKE_C_COMPILER)
     preset_value(${preset} C_COMPILER_TARGET cacheVariables CMAKE_C_COMPILER_TARGET)
     configure_definitions(definitions)
@@ -134,6 +135,7 @@ function(build_bare_metal out)
     endif()
     get_filename_component(image_dir "${image}" DIRECTORY)
     file(MAKE_DIRECTORY "${image_dir}")
+    # Publish beside the temporary file so a failed link never replaces the previous ELF.
     set(link_image "${image}.tmp-${session}")
     execute_process(
         COMMAND ${driver} ${cpu_flags} ${link_flags} -nostdlib -static

@@ -20,6 +20,13 @@ toolchain.
 `-ffp-contract`. `OPTIMIZED` adds `-O2` in all modes, `NO_GPROF` omits `-pg`, and
 `NOSTDLIB` builds freestanding static binaries (`-ffreestanding -nostdlib -static`).
 
+### Shell completion
+
+Run `source scripts/shell-completion.sh` in Bash or Zsh from the repository, or
+`. .\scripts\shell-completion.ps1` in PowerShell. Then use Tab after `build.sh`
+or `build.ps1` for commands, presets, options and values such as `TARGET=` and
+`PROFILE=`. Bash and Zsh also complete paths for image and SDK options.
+
 ## Layout
 
 Sources are grouped by architecture (and bit-width on RISC-V), then by topic:
