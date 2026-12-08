@@ -12,6 +12,11 @@ Build and run the example for your host preset on Linux, BSD, or Windows. On Win
 ./build.sh check
 ```
 
+With no preset, the driver identifies the host CPU and OS, then checks the
+target of the host `cc` (or the configured `CC`). Windows uses GNU-driver Clang
+by default. The build fails if the native combination has no preset or a required
+tool is missing. Name an explicit preset to cross-build, including on macOS.
+
 The Debug profile keeps symbols for stepping through assembly. Sanitize needs target
 sanitizer runtimes. Release enables optimization and the hardening flags supported by the
 toolchain.

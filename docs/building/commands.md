@@ -52,7 +52,24 @@ commands in a container. Each copy keeps its own build products for incremental 
 Use `./build.ps1 -h WSL` or `./build.sh -h CONTAINER` for the paths inside that environment.
 [Upstream build driver](https://github.com/yugeun-song/c-programming/blob/c1a566eaa7d5882cc43061cde78094b818058e67/README.md#build-and-run).
 
-### External runners
+### Native selection and cross-build checks
+
+Without a preset, `build.sh` or `build.ps1` matches the host architecture and OS
+to the target reported by its default compiler. POSIX hosts use `CC` from the
+environment or the system `cc`. Windows uses GNU-driver Clang when `CC` is unset.
+If no native preset matches, the driver reports the reason and exits unsuccessfully.
+
+A named preset selects the requested architecture, OS, and compiler family. The
+driver checks those properties in a compile-and-link probe with the selected
+SDK and flags. A failing probe shows which target or tool is missing or
+incompatible. Use `./build.sh -h` for the registered presets and
+`./build.sh doctor <preset>` to diagnose a particular setup.
+
+`CC=<compiler>` on the command line can also name the target directly. `TRIPLE=`
+selects the Clang target. When a preset accompanies either override, the compiler
+must still produce the target named by that preset.
+
+## External runners
 
 Host-to-target combinations depend on the SDK, runner and debugger available on the host.
 `doctor <preset>` probes the toolchain and reports its runner and system emulator. Pass
