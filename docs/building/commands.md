@@ -48,9 +48,10 @@ A wrong argument ends with one `error:` line, and a failed configure or build en
 
 On Windows, `WSL` runs the build in a Linux distribution with a copy of the sources.
 On Linux, `CONTAINER[=debian|fedora|alpine|<image>]` and `CONTAINER_ARCH=<arch>` run the
-commands in a container. Each copy keeps its own build products for incremental builds.
+commands in a container. Each copy keeps its own build products for incremental builds and
+restores executable permissions from the Git index.
 Use `./build.ps1 -h WSL` or `./build.sh -h CONTAINER` for the paths inside that environment.
-[Upstream build driver](https://github.com/yugeun-song/c-programming/blob/c1a566eaa7d5882cc43061cde78094b818058e67/README.md#build-and-run).
+[Upstream build driver](https://github.com/yugeun-song/c-programming/blob/63f0e8090fef45a1bbdadf3f162fd87db0740b18/README.md#build-and-run).
 
 ### Native selection and cross-build checks
 
@@ -60,10 +61,11 @@ environment or the system `cc`. Windows uses GNU-driver Clang when `CC` is unset
 If no native preset matches, the driver reports the reason and exits unsuccessfully.
 
 A named preset selects the requested architecture, OS, and compiler family. The
-driver checks those properties in a compile-and-link probe with the selected
-SDK and flags. A failing probe shows which target or tool is missing or
-incompatible. Use `./build.sh -h` for the registered presets and
-`./build.sh doctor <preset>` to diagnose a particular setup.
+driver checks those properties against the compiler's reported target. CMake
+runs its normal compiler checks, then the project builds the selected sources.
+The compiler and linker reports identify any missing tools, headers or libraries.
+Use `./build.sh -h` for registered presets or `./build.sh doctor <preset>` to test
+a toolchain and runtime separately.
 
 `CC=<compiler>` on the command line can also name the target directly. `TRIPLE=`
 selects the Clang target. When a preset accompanies either override, the compiler

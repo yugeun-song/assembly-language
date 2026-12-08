@@ -3,7 +3,7 @@
 | Option | Selection |
 |---|---|
 | `CC`, `TRIPLE`, `SYSROOT` | Compiler executable, Clang target triple and target SDK. GCC uses the ABI of the selected cross compiler. |
-| `LIBC=glibc` or `LIBC=musl` | Linux libc. Configure checks the linked ELF interpreter with `llvm-readelf` or `readelf`. Clang selects a musl triple for `LIBC=musl`. GCC needs a compiler configured for the selected libc. |
+| `LIBC=glibc` or `LIBC=musl` | Linux libc. The build checks the interpreter of each linked ELF executable with `llvm-readelf` or `readelf`. Clang selects a musl triple for `LIBC=musl`. GCC needs a compiler configured for the selected libc. |
 | `CRT=dynamic` or `CRT=static` | Windows CRT linkage. BSD presets use the target SDK's libc. |
 | `AS=integrated` or `AS=external` | LLVM's integrated assembler or an external assembler. GCC uses an external assembler. |
 | `BINUTILS=<dir>` | Driver search path for a target assembler named `as` and any linker variants in the same directory. |

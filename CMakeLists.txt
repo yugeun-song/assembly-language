@@ -4,7 +4,6 @@ foreach(policy CMP0137 CMP0138 CMP0174)
         cmake_policy(SET ${policy} NEW)
     endif()
 endforeach()
-include(cmake/toolchain.cmake)
 project(assembly-language C ASM)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
@@ -35,6 +34,12 @@ include(cmake/platform.cmake)
 include(cmake/flags.cmake)
 include_directories("${CMAKE_SOURCE_DIR}")
 enable_testing()
+if(PROJECT_LIBC)
+    if(NOT TARGET_OS STREQUAL "linux" OR NOT PROJECT_LIBC MATCHES "^(glibc|musl)$")
+        message(FATAL_ERROR "PROJECT_LIBC takes glibc or musl for Linux targets")
+    endif()
+    find_program(libc_readelf NAMES llvm-readelf readelf REQUIRED)
+endif()
 
 set(BIN_DIR "${CMAKE_SOURCE_DIR}/bin/${TARGET_NAME}/$<LOWER_CASE:$<CONFIG>>")
 report("programs" "bin/${TARGET_NAME}/<mode>/")
@@ -156,6 +161,14 @@ function(add_program path)
     get_filename_component(name "${path}" NAME_WLE)
     string(REPLACE "/" "_" target_id "${dir}_${name}")
     add_executable(${target_id} "${path}" ${ARG_SOURCES})
+    if(PROJECT_LIBC AND NOT ARG_NOSTDLIB)
+        add_custom_command(TARGET ${target_id} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" "-DLIBC_ELF=$<TARGET_FILE:${target_id}>"
+                "-DREQUESTED_LIBC=${PROJECT_LIBC}" "-DLIBC_READELF=${libc_readelf}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/check-elf-libc.cmake"
+            VERBATIM
+        )
+    endif()
     target_include_directories(${target_id} PRIVATE "${CMAKE_SOURCE_DIR}")
     if(IS_WINDOWS)
         set_property(TARGET ${target_id} PROPERTY LINKER_LANGUAGE C)

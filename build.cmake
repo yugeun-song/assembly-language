@@ -408,11 +408,35 @@ function(source_files out)
     set(${out} "${kept}" PARENT_SCOPE)
 endfunction()
 
+# Sets <out> to the files that git records as executable (mode 100755), such as build.sh. The
+# archive of a Windows checkout loses that mode, because Windows files have none.
+function(executable_files out)
+    execute_process(
+        COMMAND git -c core.quotePath=false ls-files --stage
+        WORKING_DIRECTORY "${ROOT_DIR}"
+        OUTPUT_VARIABLE listing
+        RESULT_VARIABLE result
+        ERROR_QUIET
+    )
+    set(files "")
+    if(result EQUAL 0)
+        string(REGEX MATCHALL "(^|\n)100755 [0-9a-f]+ [0-9]+\t[^\n]+" entries "${listing}")
+        foreach(entry IN LISTS entries)
+            string(REGEX REPLACE "^\n?100755 [0-9a-f]+ [0-9]+\t" "" file "${entry}")
+            if(EXISTS "${ROOT_DIR}/${file}")
+                list(APPEND files "${file}")
+            endif()
+        endforeach()
+    endif()
+    set(${out} "${files}" PARENT_SCOPE)
+endfunction()
+
 # Runs where the copy lives, in WSL or on this host for a container, with the tar archive of the
 # sources on stdin. It resolves the directory argument ($1), refuses a nonempty directory that
 # another checkout ($2) did not fill with the advice $4, unpacks the archive, deletes the files
-# that the checkout no longer has, and prints the directory. The stamp file $3 records the
-# checkout. The build and bin directories of the copy stay, so the builds there are incremental.
+# that the checkout no longer has, makes the files that follow $4 executable, and prints the
+# directory. The stamp file $3 records the checkout. The build and bin directories of the copy
+# stay, so the builds there are incremental.
 set(SYNC_SCRIPT [=[
 set -eu
 export LC_ALL=C
@@ -438,6 +462,12 @@ find . -type f ! -path './build/*' ! -path './bin/*' ! -name "$3*" |
     while IFS= read -r stale; do rm -f -- "$stale"; done
 find . -mindepth 1 -type d -empty ! -path './build*' ! -path './bin*' -delete
 rm -f "$3.tar" "$3.list"
+shift 4
+for file do
+    if [ -f "$file" ]; then
+        chmod +x -- "$file"
+    fi
+done
 printf '%s' "$dir"
 ]=])
 
@@ -482,6 +512,9 @@ function(run_in_wsl)
     if(NOT wsl_tool)
         fail("WSL: wsl.exe not found")
     endif()
+    # wsl.exe prints its own messages, such as an unknown distribution, in UTF-16 unless this
+    # variable asks for UTF-8, which the terminal can show.
+    set(ENV{WSL_UTF8} 1)
     set(wsl "${wsl_tool}")
     set(wsl_word WSL)
     set(distro_text "the default WSL distribution")
@@ -501,25 +534,44 @@ function(run_in_wsl)
 
     set(stage "${ROOT_DIR}/build/wsl")
     pack_sources("${stage}" file_count)
+    executable_files(executables)
     execute_process(
         COMMAND ${wsl} -e sh -c "${SYNC_SCRIPT}" sh "${remote_dir}" "${ROOT_DIR}" .wsl-source
-            "set WSL_DIR to another directory"
+            "set WSL_DIR to another directory" ${executables}
         INPUT_FILE "${stage}/sources.tar"
         OUTPUT_VARIABLE remote_dir
         RESULT_VARIABLE result
     )
     file(REMOVE "${stage}/sources.tar")
     if(NOT result EQUAL 0)
-        fail("WSL: copying the sources into ${distro_text} failed")
+        # wsl.exe prints why it cannot start the distribution on its standard output.
+        string(STRIP "${remote_dir}" wsl_message)
+        string(REGEX REPLACE "[\r\n]+" " " wsl_message "${wsl_message}")
+        if(NOT wsl_message STREQUAL "")
+            set(wsl_message ": ${wsl_message}")
+        endif()
+        fail("WSL: copying the sources into ${distro_text} failed${wsl_message}")
     endif()
     count_text(files_text ${file_count} file files)
     say("WSL: ${files_text} copied to ${remote_dir} in ${distro_text}")
+    # The shell reports a distribution without cmake with its own exit status, 127.
+    set(start_cmake [=[command -v cmake >/dev/null 2>&1 || exit 127; exec cmake "$@"]=])
     execute_process(
-        COMMAND ${wsl} --cd "${remote_dir}" -e cmake "-DBUILD_SCRIPT=${BUILD_SCRIPT} ${wsl_word}"
-            "-DWSL_ORIGIN=${ROOT_DIR}" -P build.cmake -- ${forward_args}
+        COMMAND ${wsl} --cd "${remote_dir}" -e sh -c "${start_cmake}" sh
+            "-DBUILD_SCRIPT=${BUILD_SCRIPT} ${wsl_word}" "-DWSL_ORIGIN=${ROOT_DIR}"
+            -P build.cmake -- ${forward_args}
         RESULT_VARIABLE result
     )
-    if(NOT result EQUAL 0)
+    if(result EQUAL 127)
+        string(CONCAT text
+            "${distro_text} has no cmake on its PATH; install cmake, ninja and a C compiler "
+            "there, such as with its package manager"
+        )
+        fail("${text}")
+    elseif(result EQUAL 1 AND NOT CMAKE_VERSION VERSION_LESS 3.29)
+        # This script in the distribution printed the error already.
+        cmake_language(EXIT 1)
+    elseif(NOT result EQUAL 0)
         fail("the commands in ${distro_text} failed")
     endif()
 endfunction()
@@ -1160,8 +1212,7 @@ endfunction()
 set(configured FALSE)
 macro(configure_preset)
     if(NOT configured)
-        # A preset whose tools look missing still configures: the toolchain check of the
-        # configure then stops it with the exact cause, or the tools turn out to suffice.
+        # Try the requested configure even when the availability summary lists a missing tool.
         set(unsupported "")
         if(NOT preset IN_LIST PRESETS_AVAILABLE)
             set(unsupported "${PRESET_PROBLEM_${preset}}")

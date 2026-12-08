@@ -1,7 +1,4 @@
-# project() checks the compiler with a small program and fails with a generic message when the
-# toolchain cannot build for the target. This check runs before project(): it builds a small
-# program with the compiler, target, sysroot and flags of the build, and when that fails, it
-# stops the configure with what the toolchain lacks and the output of the compiler.
+# Check the selected compiler and runtime when explicitly requested by doctor.
 if(NOT CMAKE_C_COMPILER)
     return()
 endif()
@@ -26,9 +23,8 @@ get_filename_component(toolchain_compiler_name "${toolchain_compiler}" NAME_WE)
 set(toolchain_dir "${CMAKE_BINARY_DIR}/CMakeFiles/toolchain-check")
 file(MAKE_DIRECTORY "${toolchain_dir}")
 include("${CMAKE_CURRENT_LIST_DIR}/host.cmake")
-preset_source_guard(preset_guard "${EXPECTED_PRESET}")
 file(WRITE "${toolchain_dir}/probe.c"
-    "${preset_guard}#include <stdio.h>\n\nint main(void)\n{\n    return puts(\"\") == EOF;\n}\n"
+    "#include <stdio.h>\n\nint main(void)\n{\n    return puts(\"\") == EOF;\n}\n"
 )
 set(toolchain_command "${toolchain_compiler}")
 if(CMAKE_C_COMPILER_TARGET)
@@ -51,6 +47,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows"
         list(APPEND toolchain_command -fms-runtime-lib=static)
     endif()
 endif()
+if(EXPECTED_PRESET)
+    separate_arguments(target_flags NATIVE_COMMAND "${CMAKE_C_FLAGS}")
+    if(CMAKE_SYSROOT)
+        list(APPEND target_flags "--sysroot=${CMAKE_SYSROOT}")
+    endif()
+    detect_compiler_target(detected "${toolchain_compiler}" "${CMAKE_C_COMPILER_TARGET}" ${target_flags})
+    if(detected_ERROR OR NOT detected STREQUAL EXPECTED_PRESET)
+        if(NOT detected_ERROR)
+            set(detected_ERROR "${toolchain_compiler} reports ${detected}, but ${EXPECTED_PRESET} was requested")
+        endif()
+        file(WRITE "${TOOLCHAIN_CAUSE_FILE}" "${detected_ERROR}")
+        return()
+    endif()
+endif()
 list(APPEND toolchain_command probe.c -o probe.out)
 execute_process(
     COMMAND ${toolchain_command}
@@ -67,23 +77,10 @@ if(toolchain_result EQUAL 0)
     if(NOT libc_readelf)
         set(toolchain_cause "LIBC=${PROJECT_LIBC} needs llvm-readelf or readelf")
     else()
-        execute_process(
-            COMMAND "${libc_readelf}" -lW "${toolchain_dir}/probe.out"
-            RESULT_VARIABLE inspect_result
-            OUTPUT_VARIABLE program_headers
-            ERROR_VARIABLE toolchain_output
-        )
-        if(NOT inspect_result EQUAL 0)
-            set(toolchain_cause "cannot inspect the ELF interpreter for LIBC=${PROJECT_LIBC}")
-        elseif(program_headers MATCHES "Requesting program interpreter: ([^]]+)")
-            set(interpreter "${CMAKE_MATCH_1}")
-            if((PROJECT_LIBC STREQUAL "glibc" AND interpreter MATCHES "/ld-linux[^/]*\\.so\\.")
-               OR (PROJECT_LIBC STREQUAL "musl" AND interpreter MATCHES "/ld-musl-[^/]*\\.so\\."))
-                return()
-            endif()
-            set(toolchain_cause "LIBC=${PROJECT_LIBC} does not match ELF interpreter ${interpreter}")
-        else()
-            set(toolchain_cause "LIBC=${PROJECT_LIBC} needs a dynamically linked Linux probe")
+        include("${CMAKE_CURRENT_LIST_DIR}/check-elf-libc.cmake")
+        elf_libc_error(toolchain_cause "${toolchain_dir}/probe.out" "${PROJECT_LIBC}" "${libc_readelf}")
+        if(NOT toolchain_cause)
+            return()
         endif()
     endif()
 endif()
@@ -100,8 +97,6 @@ else()
 endif()
 if(DEFINED toolchain_cause)
     # The linked probe already identified the cause.
-elseif(toolchain_text MATCHES "error:[^\n]*project_target_mismatch: expected ([a-z0-9_]+)")
-    set(toolchain_cause "${toolchain_compiler} does not match ${EXPECTED_PRESET}; expected ${CMAKE_MATCH_1}")
 elseif(toolchain_text MATCHES "unknown target triple|no available targets are compatible")
     string(CONCAT toolchain_cause
         "${CMAKE_C_COMPILER} has no backend for ${toolchain_target}; use a compiler built "

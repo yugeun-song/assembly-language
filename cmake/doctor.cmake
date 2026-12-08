@@ -102,7 +102,7 @@ function(doctor_item report label text)
 endfunction()
 
 # Builds a small program with the compiler, target, sysroot and flags that the configure of
-# <name> would use, through the toolchain check of the configure. Sets <out> to "" when that
+# <name> would use. Sets <out> to "" when that
 # works, else to the cause, and <out>_PROGRAM to the program that it built. The caller removes
 # DOCTOR_DIR.
 function(doctor_toolchain_check out name compiler)
