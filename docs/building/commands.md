@@ -28,13 +28,15 @@ All C units compile as GNU11 (`-std=gnu11`) with `-Wall -Wextra -pedantic -Wshad
 
 | Command | Effect |
 |---|---|
-| `all`, `debug`, `sanitize`, `release` | configure `build/<preset>/` and build into `bin/<preset>-<mode>/` |
+| `all`, `debug`, `sanitize`, `release` | configure `build/<preset>/` and build into `bin/<preset>/<mode>/` |
 | `run`, `debugger` | build `TARGET` in the `PROFILE` mode, then run it, start GDB or LLDB, or wait for an external debugger on `GDB_SOCKET` |
 | `qemu-system` | boot a guest kernel, hypervisor, or raw disk with TCG or a host accelerator and optionally wait for a debugger |
+| `bare-build` | compile and link C or assembly into a bootable ELF with debug symbols |
+| `bare-run` | boot an existing bare-metal ELF at kernel or hypervisor privilege. See [Bare-metal QEMU](../qemu/bare-metal.md). |
 | `check` | build every linkable mode and run `ctest` (natively or via `qemu-<arch> -cpu max -L <sysroot>`); a test that a signal kills gets its signal and a gdb backtrace |
 | `audit` | verify ELF binaries against `programs.json` (`scripts/audit-binaries.py`) |
 | `info` | print target triple, probed flags, libc, and ISA macros (`scripts/target-info.py`) |
-| `disasm` | disassemble `bin/<preset>-<profile>/` binaries into `.disasm` files |
+| `disasm` | disassemble `bin/<preset>/<profile>/` binaries into `.disasm` files |
 | `index`, `compdb`, `clean-index` | generate/remove `compile_commands.json` (merged across configured arches, GCC-only flags stripped), `tags`, and `cscope.out` |
 | `format`, `format-check` | format or check `.c` and `.h` files with `clang-format` |
 | `check-column-limit`, `check-asm`, `check-agents` | check 100-column limit, inline/`.S` assembly rules, and agent file parity |

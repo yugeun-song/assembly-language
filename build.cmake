@@ -46,6 +46,7 @@ endif()
 
 include("${ROOT_DIR}/cmake/presets.cmake")
 include("${ROOT_DIR}/cmake/runner.cmake")
+include("${ROOT_DIR}/cmake/bare-metal.cmake")
 include("${ROOT_DIR}/cmake/diagnose.cmake")
 include("${ROOT_DIR}/cmake/doctor.cmake")
 include("${ROOT_DIR}/cmake/container.cmake")
@@ -58,6 +59,8 @@ set(COMMANDS
     run
     debugger
     qemu-system
+    bare-build
+    bare-run
     index
     compdb
     clean-index
@@ -134,6 +137,11 @@ set(VARIABLES
     DISK
     INITRD
     KERNEL_ARGS
+    BARE_SOURCE
+    BARE_MODE
+    BARE_ENTRY
+    BARE_OUTPUT
+    BARE_IMAGE
     JOBS
     WSL
     WSL_DIR
@@ -180,6 +188,8 @@ commands:
   run           build the PROFILE build of TARGET and run it with ARGS
   debugger      build the PROFILE build of TARGET and start DEBUGGER on it with ARGS
   qemu-system   boot a guest kernel or hypervisor image for the preset architecture
+  bare-build    compile a .c or .S payload into a bootable ELF
+  bare-run      boot a compiled bare-metal ELF in QEMU without a guest OS
   index         compile_commands.json with the PROFILE flags, tags and cscope.out
   compdb        compile_commands.json only (tags and cscope make the other two)
   clean-index   remove compile_commands.json, tags and cscope.*
@@ -192,7 +202,7 @@ commands:
   check-asm     inline assembly (\n\t formatting) and standalone .S style rules
   check-agents  verify AGENTS.md, CLAUDE.md, and GEMINI.md are identical regular files
   info          print target triple, flags, libc, and detected ISA extensions for the preset
-  disasm        disassemble built binaries in bin/<preset>-<profile>/ into .disasm files
+  disasm        disassemble built binaries in bin/<preset>/<profile>/ into .disasm files
   audit         verify built ELF binaries match their preset, mode, PIE, RELRO, CET, and GNU_STACK
   check         build every mode the preset can link and run its tests
   tidy          clang-tidy over every source with the PROFILE flags
@@ -232,7 +242,7 @@ else the choice of the toolchain):
   ARGS=<arguments>       arguments of the program for run and debugger
   DEBUGGER=<name|path>   debugger for debugger (gdb; lldb for macos; Visual Studio for windows)
   RUNNER=<command>      command prefix for run and check, for example wine or a guest launcher
-  GDB_SOCKET=<path>     debugger or qemu-system: wait for GDB or LLDB on a new Unix socket
+  GDB_SOCKET=<path>     debugger, qemu-system, bare-run: wait for GDB or LLDB on a new Unix socket
   QEMU_USER=on          force QEMU user mode for run, debugger or check on Linux
   QEMU_SYSROOT=<dir>    root directory for the guest loader and libraries
   QEMU_ACCEL=<name>     qemu-system accelerator (tcg, kvm, hvf or whpx; default tcg)
@@ -247,6 +257,11 @@ else the choice of the toolchain):
   DISK=<file>          qemu-system: raw boot or root disk opened in snapshot mode
   INITRD=<file>        qemu-system: optional guest initramfs or initial RAM disk
   KERNEL_ARGS=<args>   qemu-system: guest command line (serial console for the target)
+  BARE_SOURCE=<path>    bare-build: .c or .S file, or a quoted list of source paths
+  BARE_ENTRY=<symbol>   bare-build: function to call after CPU and stack setup (bare_main)
+  BARE_OUTPUT=<path>    bare-build: ELF path (default: a fresh directory in bin/<preset>/bare-metal/)
+  BARE_IMAGE=<path>     bare-run: ELF to boot (default: output of an earlier bare-build in this command)
+  BARE_MODE=<mode>      bare-build and bare-run: kernel (default) or hypervisor
   JOBS=<n>               parallel build jobs, and parallel tests of check (Ninja's default)
   WSL[=<distro>]         on windows, copy the sources into WSL and run the commands there
                          (the default distribution)
@@ -261,12 +276,19 @@ else the choice of the toolchain):
 
 @PRESETS_HELP@
 
-Each mode builds into bin/<preset>-<mode>/ from build/<preset>/, where <preset> is named
-<arch>-<os>-<cc>, for example bin/@DEFAULT_PRESET@-debug/.
+Each mode builds into bin/<preset>/<mode>/ from build/<preset>/, where <preset> is named
+<arch>-<os>-<cc>, for example bin/@DEFAULT_PRESET@/debug/.
 With WSL or CONTAINER, these directories are in the copy, and the default preset is that of the
 distribution.
 Commands run in the order given. Commands, presets and variable names are case-insensitive;
-values keep their case, except those of PROFILE, LTO and CRT.]=])
+values keep their case, except those of PROFILE, LTO and CRT.
+
+Boot your own code without a guest OS:
+  @BUILD_SCRIPT@ bare-build aarch64-linux-clang BARE_SOURCE=payload.S
+  @BUILD_SCRIPT@ bare-run aarch64-linux-clang BARE_IMAGE=<printed path>
+  Run bare-build bare-run in that order in one command to pass the ELF automatically.
+  Define bare_main in the payload and use GDB_SOCKET=<new path> to stop at reset.
+  See docs/qemu/bare-metal.md for target modes and debugger commands.]=])
 string(CONFIGURE "${usage}" usage @ONLY)
 # On a windows host with WSL, the help names the page about the runs in WSL.
 if(host_os STREQUAL "Windows" AND NOT DEFINED WSL_ORIGIN)
@@ -327,8 +349,8 @@ through a pipe, never through /mnt/c, and runs the same command there, with the 
 of this distribution. The copy keeps build/ and bin/, so builds stay incremental, and a file
 deleted on Windows leaves the copy too. WSL_DIR=<dir> puts the copy elsewhere.
 
-programs  @ROOT_DIR@/bin/<preset>-<mode>/
-          @windows_copy@\bin\<preset>-<mode>\ from Windows
+programs  @ROOT_DIR@/bin/<preset>/<mode>/
+          @windows_copy@\bin\<preset>/<mode>\ from Windows
 needs     cmake, ninja and the compiler of the preset in this distribution; gdb for the
           debugger command; qemu-<arch> for check and run of another architecture
 
@@ -685,7 +707,7 @@ if(DEFINED arg_SYSROOT)
     set(sysroot "${arg_SYSROOT}")
     set(ENV{SYSROOT} "${sysroot}")
 endif()
-if(NOT "$ENV{SYSROOT}" STREQUAL "" AND NOT IS_DIRECTORY "$ENV{SYSROOT}")
+if(NOT commands STREQUAL "bare-run" AND NOT "$ENV{SYSROOT}" STREQUAL "" AND NOT IS_DIRECTORY "$ENV{SYSROOT}")
     fail("SYSROOT '$ENV{SYSROOT}' is not an existing directory")
 endif()
 if(DEFINED arg_CC)
@@ -726,15 +748,31 @@ if(DEFINED arg_RUNNER)
         fail("RUNNER and QEMU_USER select different runners; give one")
     endif()
 endif()
-foreach(variable IN ITEMS QEMU_ACCEL QEMU_VIRT QEMU_MACHINE QEMU_CPU QEMU_MEMORY QEMU_GRAPHICS
+foreach(variable IN ITEMS QEMU_ACCEL QEMU_CPU QEMU_MEMORY QEMU_GRAPHICS)
+    if(DEFINED arg_${variable} AND NOT ("qemu-system" IN_LIST commands OR "bare-run" IN_LIST commands))
+        fail("${variable} needs qemu-system or bare-run")
+    endif()
+endforeach()
+foreach(variable IN ITEMS BARE_SOURCE BARE_ENTRY BARE_OUTPUT)
+    if(DEFINED arg_${variable} AND NOT "bare-build" IN_LIST commands)
+        fail("${variable} needs bare-build")
+    endif()
+endforeach()
+if(DEFINED arg_BARE_IMAGE AND NOT "bare-run" IN_LIST commands)
+    fail("BARE_IMAGE needs bare-run")
+endif()
+if(DEFINED arg_BARE_MODE AND NOT ("bare-build" IN_LIST commands OR "bare-run" IN_LIST commands))
+    fail("BARE_MODE needs bare-build or bare-run")
+endif()
+foreach(variable IN ITEMS QEMU_VIRT QEMU_MACHINE
                           QEMU_SSH_PORT KERNEL FIRMWARE DISK INITRD KERNEL_ARGS)
     if(DEFINED arg_${variable} AND NOT "qemu-system" IN_LIST commands)
         fail("${variable} needs qemu-system")
     endif()
 endforeach()
 if(DEFINED arg_GDB_SOCKET)
-    if(NOT ("debugger" IN_LIST commands OR "qemu-system" IN_LIST commands))
-        fail("GDB_SOCKET needs debugger or qemu-system")
+    if(NOT ("debugger" IN_LIST commands OR "qemu-system" IN_LIST commands OR "bare-run" IN_LIST commands))
+        fail("GDB_SOCKET needs debugger, qemu-system or bare-run")
     endif()
     if(DEFINED arg_DEBUGGER AND "debugger" IN_LIST commands)
         fail("GDB_SOCKET starts a stub for external GDB; omit DEBUGGER")
@@ -1178,12 +1216,12 @@ foreach(command IN LISTS commands)
         build_config(${config} ${command})
         file(GLOB_RECURSE programs
             LIST_DIRECTORIES false
-            "${ROOT_DIR}/bin/${preset}-${command}/*"
+            "${ROOT_DIR}/bin/${preset}/${command}/*"
         )
         list(FILTER programs EXCLUDE REGEX "${NOT_PROGRAMS}")
         list(LENGTH programs program_count)
         count_text(programs_text ${program_count} program programs)
-        say("${label}: ${programs_text} in bin/${preset}-${command}/")
+        say("${label}: ${programs_text} in bin/${preset}/${command}/")
     elseif(command STREQUAL "index" OR command STREQUAL "compdb")
         configure_preset()
         foreach(arch_prefix aarch64 riscv64 riscv32 x86_64)
@@ -1380,7 +1418,7 @@ foreach(command IN LISTS commands)
             set(run_command "${stub_COMMAND}")
             set(run_reason "${stub_REASON}")
         endif()
-        set(program_rel "bin/${preset}-${profile}/${arg_TARGET}")
+        set(program_rel "bin/${preset}/${profile}/${arg_TARGET}")
         if(preset_os STREQUAL "windows")
             string(APPEND program_rel ".exe")
         endif()
@@ -1424,6 +1462,10 @@ foreach(command IN LISTS commands)
         endif()
     elseif(command STREQUAL "qemu-system")
         start_qemu_system()
+    elseif(command STREQUAL "bare-build")
+        build_bare_metal(bare_image)
+    elseif(command STREQUAL "bare-run")
+        run_bare_metal("${bare_image}")
     elseif(command STREQUAL "doctor")
         doctor_command()
     elseif(command STREQUAL "list")
@@ -1527,7 +1569,7 @@ foreach(command IN LISTS commands)
         else()
             file(GLOB_RECURSE programs
                 LIST_DIRECTORIES false
-                "${ROOT_DIR}/bin/${preset}-${profile}/*"
+                "${ROOT_DIR}/bin/${preset}/${profile}/*"
             )
             list(FILTER programs EXCLUDE REGEX "${NOT_PROGRAMS}")
             set(disasm_count 0)
@@ -1543,7 +1585,7 @@ foreach(command IN LISTS commands)
                 endif()
             endforeach()
             count_text(disasm_text ${disasm_count} disassembly disassemblies)
-            say("disasm: ${disasm_text} written in bin/${preset}-${profile}/ (*.disasm)")
+            say("disasm: ${disasm_text} written in bin/${preset}/${profile}/ (*.disasm)")
         endif()
     elseif(command STREQUAL "check")
         configure_preset()
@@ -1777,9 +1819,9 @@ endif()
 
 if(configured)
     foreach(word IN LISTS config_words)
-        file(GLOB_RECURSE leftovers "${ROOT_DIR}/bin/${preset}-${word}/*")
-        if(leftovers STREQUAL "" AND IS_DIRECTORY "${ROOT_DIR}/bin/${preset}-${word}")
-            file(REMOVE_RECURSE "${ROOT_DIR}/bin/${preset}-${word}")
+        file(GLOB_RECURSE leftovers "${ROOT_DIR}/bin/${preset}/${word}/*")
+        if(leftovers STREQUAL "" AND IS_DIRECTORY "${ROOT_DIR}/bin/${preset}/${word}")
+            file(REMOVE_RECURSE "${ROOT_DIR}/bin/${preset}/${word}")
         endif()
     endforeach()
 endif()

@@ -27,13 +27,16 @@ Sources are grouped by architecture (and bit-width on RISC-V), then by topic:
 | Path | Contents |
 |---|---|
 | `common/` | `linkage.h` (cross-platform `.S` symbol/note macros) and `intrinsics/` (portable GCC/Clang builtins) |
+| `common/bare-metal/` | shared CPU startup code and the linker layout for bootable ELF payloads |
 | `x86_64/`, `aarch64/`, `riscv/rv32/`, `riscv/rv64/` | `abi/standalone_main.S` for ELF targets and Windows x64 |
 | `docs/` | Build, target, QEMU, and source references |
 | `CMakeLists.txt`, `CMakePresets.json` | program registry and multi-OS/arch presets |
 | `build.cmake`, `build.sh`, `build.ps1`, `cmake/`, `containers/` | shared CMake build driver, target probes, flag tables, runners, and container images (shared with `c-programming`) |
 | `scripts/` | `audit-binaries.py`, `check-asm.py`, `check-column-limit.py`, `target-info.py`, `probe-targets.sh`, `verify-targets.sh`, `verify-bsd-kvm.sh` |
 
-Built binaries land in `bin/<preset>-<mode>/<arch>/<topic>/` and intermediates in `build/<preset>/`.
+Built binaries land in `bin/<preset>/<mode>/<arch>/<topic>/` and intermediates in `build/<preset>/`.
+The separate `bare-build` command puts the ELF in `bin/<preset>/bare-metal/`
+and its intermediates in `build/<preset>/bare-metal/` by default.
 
 [Reserved example paths](docs/examples/reserved-paths.md) lists topics and file names to use
 when adding examples.
@@ -47,6 +50,7 @@ when adding examples.
 | Compilers, libc, sysroots, assemblers, and linkers | [Selecting the toolchain](docs/building/toolchains.md) |
 | Cross-architecture runs and symbol debugging with GDB or LLDB | [QEMU user mode](docs/qemu/user-mode.md) |
 | Guests, OpenSBI, and kernel debugging | [Full-system QEMU](docs/qemu/system-mode.md) |
+| Build and boot C or assembly at kernel or hypervisor privilege | [Bare-metal QEMU](docs/qemu/bare-metal.md) |
 | C and assembly style, including intrinsic annotations | [Coding style](docs/coding-style.md) |
 | RISC-V ISA, ABI, virtual memory, and profiles | [RISC-V naming](docs/riscv-naming.md) |
 

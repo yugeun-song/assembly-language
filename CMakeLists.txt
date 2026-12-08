@@ -36,8 +36,8 @@ include(cmake/flags.cmake)
 include_directories("${CMAKE_SOURCE_DIR}")
 enable_testing()
 
-set(BIN_DIR "${CMAKE_SOURCE_DIR}/bin/${TARGET_NAME}-$<LOWER_CASE:$<CONFIG>>")
-report("programs" "bin/${TARGET_NAME}-<mode>/")
+set(BIN_DIR "${CMAKE_SOURCE_DIR}/bin/${TARGET_NAME}/$<LOWER_CASE:$<CONFIG>>")
+report("programs" "bin/${TARGET_NAME}/<mode>/")
 
 string(CONCAT VALID_SOURCE_REGEX
     "^((x86_64|aarch64|common)/[A-Za-z0-9_+-]+"

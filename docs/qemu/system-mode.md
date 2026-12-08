@@ -1,5 +1,8 @@
 # Full-system QEMU and privilege levels
 
+To compile and boot your own C or assembly without a guest OS, use
+[`bare-build` and `bare-run`](bare-metal.md).
+
 Use `qemu-system` with a kernel or boot disk for the preset architecture. TCG supports
 different host and guest CPUs. KVM, HVF and WHPX require a matching host architecture and
 a QEMU build with that accelerator. Use `QEMU_MACHINE` for a guest that needs a specific

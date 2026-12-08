@@ -15,7 +15,7 @@ socket_dir=$(mktemp -d)
   GDB_SOCKET="$socket_dir/main.sock"
 ```
 
-Open `bin/aarch64-linux-clang-debug/aarch64/abi/standalone_main` with the chosen client.
+Open `bin/aarch64-linux-clang/debug/aarch64/abi/standalone_main` with the chosen client.
 For LLDB, set `platform.plugin.qemu-user.architecture` to the guest architecture, then run
 `platform select qemu-user` before `target create <executable>`.
 That platform keeps symbols for the emulated program when LLDB attaches to QEMU.
