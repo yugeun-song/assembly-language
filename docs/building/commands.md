@@ -29,20 +29,15 @@ All C units compile as GNU11 (`-std=gnu11`) with `-Wall -Wextra -pedantic -Wshad
 | Command | Effect |
 |---|---|
 | `all`, `debug`, `sanitize`, `release` | configure `build/<preset>/` and build into `bin/<preset>/<mode>/` |
-| `run`, `debugger` | build `TARGET` in the `PROFILE` mode, then run it, start GDB or LLDB, or wait for an external debugger on `GDB_SOCKET` |
-| `qemu-system` | boot a guest kernel, hypervisor, or raw disk with TCG or a host accelerator and optionally wait for a debugger |
-| `bare-build` | compile and link C or assembly into a bootable ELF with debug symbols |
-| `bare-run` | boot an existing bare-metal ELF at kernel or hypervisor privilege. See [Bare-metal QEMU](../qemu/bare-metal.md). |
-| `check` | build every linkable mode and run `ctest` (natively or via `qemu-<arch> -cpu max -L <sysroot>`); a test that a signal kills gets its signal and a gdb backtrace |
-| `audit` | verify ELF binaries against `programs.json` (`scripts/audit-binaries.py`) |
-| `info` | print target triple, probed flags, libc, and ISA macros (`scripts/target-info.py`) |
-| `disasm` | disassemble `bin/<preset>/<profile>/` binaries into `.disasm` files |
-| `index`, `compdb`, `clean-index` | generate/remove `compile_commands.json` (merged across configured arches, GCC-only flags stripped), `tags`, and `cscope.out` |
-| `format`, `format-check` | format or check `.c` and `.h` files with `clang-format` |
-| `check-column-limit`, `check-asm`, `check-agents` | check 100-column limit, inline/`.S` assembly rules, and agent file parity |
-| `unused`, `tidy`, `clangd-check` | run unused checks, `clang-tidy`, and `clangd --check` |
-| `doctor` | what the host has and lacks to build, run, and debug a preset, with install commands |
-| `clean`, `distclean`, `list`, `help` | clean outputs, list programs, or show host presets |
+| `bare-build` | compile C or assembly into a bootable ELF with debug symbols |
+| `check` | build Debug, Release, and Sanitize when the toolchain can link sanitizer runtimes |
+| `doctor` | verify the compiler, build tools and SDK |
+| `clean`, `distclean`, `help` | remove build outputs or show host presets |
+
+Run `python3 scripts/runtime.py --help` for `run`, `test`, `debug`, `qemu-system`, and
+`bare-run`. These commands open files from an existing build. Use
+`python3 scripts/tools.py --help` for `list`, `audit`, `info`, `disasm`, editor indexes,
+formatting and static checks.
 
 A wrong argument ends with one `error:` line, and a failed configure or build ends with a `=> cause:` block of its first error lines. CMake versions before 3.29 also print a call stack for script errors.
 
@@ -65,7 +60,7 @@ driver checks those properties against the compiler's reported target. CMake
 runs its normal compiler checks, then the project builds the selected sources.
 The compiler and linker reports identify any missing tools, headers or libraries.
 Use `./build.sh -h` for registered presets or `./build.sh doctor <preset>` to test
-a toolchain and runtime separately.
+the build toolchain and SDK.
 
 `CC=<compiler>` on the command line can also name the target directly. `TRIPLE=`
 selects the Clang target. When a preset accompanies either override, the compiler
@@ -73,25 +68,27 @@ must still produce the target named by that preset.
 
 ## External runners
 
-Host-to-target combinations depend on the SDK, runner and debugger available on the host.
-`doctor <preset>` probes the toolchain and reports its runner and system emulator. Pass
-`RUNNER=<command>` to integrate an external launcher with `run` and `check`. The launcher
-receives the local executable path and its arguments and returns the program's exit status.
-A guest launcher must transfer the file or make the path available inside the guest.
+The launcher receives the executable path and its arguments. An external VM
+launcher must make the file available inside the guest.
 
 ```sh
-./build.sh run x86_64-windows-clang SYSROOT="$WINDOWS_SDK" RUNNER=wine \
-  TARGET=x86_64/abi/standalone_main
+./build.sh debug x86_64-windows-clang SYSROOT="$WINDOWS_SDK" TARGET=x86_64/abi/standalone_main
+python3 scripts/runtime.py run --runner wine bin/x86_64-windows-clang/debug/x86_64/abi/standalone_main.exe
 ```
 
 See [QEMU user mode](../qemu/user-mode.md) and [full-system QEMU](../qemu/system-mode.md) for emulated runs.
 
 ## Verification
 
-Standard local verification:
+Build all supported profiles and test the resulting artifacts. Use the preset
+printed by the build in the test command.
 
 ```bash
-./build.sh check-column-limit check-asm check-agents unused format-check tidy clangd-check check audit
+./build.sh check x86_64-linux-gcc &&
+  python3 scripts/runtime.py test x86_64-linux-gcc
+python3 scripts/tools.py format-check
+python3 scripts/tools.py check-asm
+python3 scripts/tools.py audit
 ```
 
 Multi-target verification scripts under `scripts/`:

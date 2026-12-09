@@ -9,7 +9,7 @@
 | `BINUTILS=<dir>` | Driver search path for a target assembler named `as` and any linker variants in the same directory. |
 | `LD=bfd`, `LD=lld`, `LD=gold` or `LD=mold` | Linker selected by the compiler driver. The linker must support the target format and ABI. Clang also accepts an absolute path. |
 | `CFLAGS`, `ASMFLAGS`, `LDFLAGS` | Extra C, preprocessed assembly and linker arguments. |
-| `QEMU_SYSROOT` | Root for QEMU user-mode's loader and libraries when it differs from the compiler sysroot. |
+| `--sysroot` | Root for QEMU user-mode's loader and libraries when it differs from the compiler sysroot. |
 
 
 The build scripts, Visual Studio, and `cmake --preset` select the hosted
@@ -21,8 +21,9 @@ unless you set `CMAKE_ASM_COMPILER` explicitly. On Windows, CMake can use the
 Clang and Ninja installed by Visual Studio when they are absent from PATH.
 `build.ps1` can also find the CMake bundled with Visual Studio.
 ```sh
-./build.sh run aarch64-linux-clang TARGET=aarch64/abi/standalone_main \
+./build.sh debug aarch64-linux-clang TARGET=aarch64/abi/standalone_main \
   LIBC=glibc AS=external BINUTILS="$AARCH64_BINUTILS" LD=lld
+python3 scripts/runtime.py run bin/aarch64-linux-clang/debug/aarch64/abi/standalone_main
 ```
 
 If Clang cannot locate the SDK's GCC startup objects and built-ins, pass the directory

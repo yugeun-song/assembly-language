@@ -4,13 +4,16 @@ Multi-architecture assembly and compiler-intrinsic study sources for **x86_64**,
 
 ## Quick start
 
-Build and run the example for your host preset on Linux, BSD, or Windows. On Windows, use
+Build the examples for your host preset on Linux, BSD, or Windows. On Windows, use
 `.\build.ps1` in place of `./build.sh`. On macOS, choose a cross preset or build in a guest.
 
 ```sh
 ./build.sh -h
 ./build.sh check
+python3 scripts/runtime.py test x86_64-linux-gcc
 ```
+
+Pass the target printed by the build to the test command.
 
 With no preset, the driver identifies the host CPU and OS, then checks the
 target of the host `cc` (or the configured `CC`). Windows uses GNU-driver Clang
@@ -30,7 +33,10 @@ toolchain.
 Run `source scripts/shell-completion.sh` in Bash or Zsh from the repository, or
 `. .\scripts\shell-completion.ps1` in PowerShell. Then use Tab after `build.sh`
 or `build.ps1` for commands, presets, options and values such as `TARGET=` and
-`PROFILE=`. Bash and Zsh also complete paths for image and SDK options.
+`PROFILE=`. Bash and Zsh also complete paths for source and SDK options.
+
+With `argcomplete` installed, the same Bash or Zsh script enables Tab completion
+for `./scripts/runtime.py` and `./scripts/tools.py` when run from the checkout.
 
 ## Layout
 
@@ -43,8 +49,8 @@ Sources are grouped by architecture (and bit-width on RISC-V), then by topic:
 | `x86_64/`, `aarch64/`, `riscv/rv32/`, `riscv/rv64/` | `abi/standalone_main.S` for ELF targets and Windows x64 |
 | `docs/` | Build, target, QEMU, and source references |
 | `CMakeLists.txt`, `CMakePresets.json` | program registry and multi-OS/arch presets |
-| `build.cmake`, `build.sh`, `build.ps1`, `cmake/`, `containers/` | shared CMake build driver, target probes, flag tables, runners, and container images (shared with `c-programming`) |
-| `scripts/` | `audit-binaries.py`, `check-asm.py`, `check-column-limit.py`, `target-info.py`, `probe-targets.sh`, `verify-targets.sh`, `verify-bsd-kvm.sh` |
+| `build.cmake`, `build.sh`, `build.ps1`, `cmake/`, `containers/` | shared CMake build driver, target probes, flag tables and build container images (shared with `c-programming`) |
+| `scripts/` | `runtime.py` for execution, `tools.py` for inspection, and `audit-binaries.py`, `check-asm.py`, `check-column-limit.py`, `target-info.py`, `probe-targets.sh`, `verify-targets.sh`, `verify-bsd-kvm.sh` |
 
 Built binaries land in `bin/<preset>/<mode>/<arch>/<topic>/` and intermediates in `build/<preset>/`.
 The separate `bare-build` command puts the ELF in `bin/<preset>/bare-metal/`

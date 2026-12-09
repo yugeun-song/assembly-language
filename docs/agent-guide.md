@@ -15,12 +15,16 @@ These rules bind every AI coding agent that works in this repository.
 Every change must pass this pipeline before you report it as done:
 
 ```bash
-./build.sh check-column-limit check-asm check-agents unused format-check tidy clangd-check check
+./build.sh check x86_64-linux-gcc
+python3 scripts/runtime.py test x86_64-linux-gcc
+for check in check-column-limit check-asm check-agents unused format-check tidy clangd-check; do
+    python3 scripts/tools.py "$check" || exit
+done
 ```
 
-Run `check` with every preset the host can build (`./build.sh -h` lists
-them). When a preset cannot build or run on the host, report it as skipped,
-not as passed.
+Run the build and runtime commands with every preset the host can build and
+execute. Choose `--preset` for source analysis when several compile databases
+exist. Report skipped builds or tests with the reason.
 
 ## Sources
 

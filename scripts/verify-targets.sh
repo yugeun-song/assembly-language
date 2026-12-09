@@ -19,9 +19,10 @@ if [ -z "$presets" ]; then
     printf "  [SKIP] no Linux preset has its compiler and sysroot on this host\n"
 fi
 for preset in x86_64-linux-gcc x86_64-linux-clang aarch64-linux-gcc aarch64-linux-clang \
-    riscv32-linux-gcc riscv32-linux-clang riscv64-linux-gcc riscv64-linux-clang; do
+    riscv64-linux-gcc riscv64-linux-clang; do
     if printf '%s\n' "$presets" | grep -Fxq "$preset"; then
         "$ROOT_DIR/build.sh" check "$preset"
+        python3 "$ROOT_DIR/scripts/runtime.py" test "$preset"
     else
         printf "  [SKIP] %s lacks its compiler or sysroot\n" "$preset"
     fi

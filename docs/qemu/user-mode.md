@@ -1,8 +1,8 @@
 # QEMU user mode and external debuggers
 
-On Linux, `run` and `check` select QEMU user mode for a Linux target with a different CPU.
-Use `QEMU_USER=on` to emulate the matching CPU too. The host needs `qemu-*` for the selected
-architecture and the target runtime. `DEBUGGER=lldb` selects LLDB in the interactive debugger.
+On Linux, `scripts/runtime.py run` and `test` select QEMU user mode for a Linux target with a different CPU.
+Use `--qemu-user` to emulate the matching CPU too. The host needs `qemu-*` for the selected
+architecture and the target runtime. `--debugger lldb` selects LLDB in the interactive debugger.
 [QEMU user mode](https://www.qemu.org/docs/master/user/main.html).
 
 ## Connect a debugger
@@ -11,8 +11,9 @@ For a debugger in a separate terminal, start the stub and copy the socket path i
 
 ```sh
 socket_dir=$(mktemp -d)
-./build.sh debugger aarch64-linux-clang TARGET=aarch64/abi/standalone_main \
-  GDB_SOCKET="$socket_dir/main.sock"
+./build.sh debug aarch64-linux-clang TARGET=aarch64/abi/standalone_main
+python3 scripts/runtime.py debug bin/aarch64-linux-clang/debug/aarch64/abi/standalone_main \
+  --socket "$socket_dir/main.sock"
 ```
 
 Open `bin/aarch64-linux-clang/debug/aarch64/abi/standalone_main` with the chosen client.

@@ -26,7 +26,6 @@ if(host_os_lower STREQUAL "darwin")
 endif()
 
 include("${ROOT_DIR}/cmake/presets.cmake")
-include("${ROOT_DIR}/cmake/runner.cmake")
 include("${ROOT_DIR}/cmake/bare-metal.cmake")
 include("${ROOT_DIR}/cmake/diagnose.cmake")
 include("${ROOT_DIR}/cmake/doctor.cmake")
@@ -34,50 +33,12 @@ include("${ROOT_DIR}/cmake/container.cmake")
 
 set(CONFIGS Debug Sanitize Release)
 string(TOLOWER "${CONFIGS}" config_words)
-set(COMMANDS
-    all
-    ${config_words}
-    run
-    debugger
-    qemu-system
-    bare-build
-    bare-run
-    index
-    compdb
-    clean-index
-    clean
-    distclean
-    unused
-    format
-    format-check
-    check-column-limit
-    list
-    check-asm
-    check-agents
-    info
-    disasm
-    audit
-    check
-    tidy
-    clangd-check
-    doctor
-)
-set(INDEX_FILES compile_commands.json tags cscope.files cscope.out cscope.in.out cscope.po.out)
-set(TOOL_OUTPUTS
-    gmon.out
-    perf.data
-    perf.data.old
-    uftrace.data
-    uftrace.data.old
-    core
-    "core.[0-9]*"
-    "vgcore.[0-9]*"
-    "callgrind.out.[0-9]*"
-    "cachegrind.out.[0-9]*"
-    "massif.out.[0-9]*"
-    "helgrind.out.[0-9]*"
-    "drd.out.[0-9]*"
-    .cache
+set(COMMANDS all ${config_words} check bare-build clean distclean doctor)
+set(BARE_ONLY_PRESETS riscv32-linux-gcc riscv32-linux-clang)
+set(RUNTIME_COMMANDS run debugger qemu-system bare-run)
+set(TOOL_COMMANDS
+    index compdb clean-index unused format format-check check-column-limit
+    list check-asm check-agents info disasm audit tidy clangd-check
 )
 set(VARIABLES
     PROFILE
@@ -100,29 +61,10 @@ set(VARIABLES
     WINSDK
     WINSDK_VERSION
     TARGET
-    ARGS
-    DEBUGGER
-    RUNNER
-    GDB_SOCKET
-    QEMU_USER
-    QEMU_SYSROOT
-    QEMU_ACCEL
-    QEMU_VIRT
-    QEMU_MACHINE
-    QEMU_CPU
-    QEMU_MEMORY
-    QEMU_GRAPHICS
-    QEMU_SSH_PORT
-    KERNEL
-    FIRMWARE
-    DISK
-    INITRD
-    KERNEL_ARGS
     BARE_SOURCE
     BARE_MODE
     BARE_ENTRY
     BARE_OUTPUT
-    BARE_IMAGE
     JOBS
     WSL
     WSL_DIR
@@ -130,20 +72,14 @@ set(VARIABLES
     CONTAINER_ARCH
 )
 # Variables that may be given without a value.
-set(EMPTY_VARIABLES CFLAGS ASMFLAGS LDFLAGS ARGS KERNEL_ARGS WSL CONTAINER)
+set(EMPTY_VARIABLES CFLAGS ASMFLAGS LDFLAGS WSL CONTAINER)
 set(WINDOWS_VARIABLES CRT VCTOOLS VCTOOLS_VERSION WINSDK WINSDK_VERSION)
-# Commands that write files for this checkout, which a copy in WSL or in a container cannot do.
-# The files that they would write there name the paths of the copy, so they stay unusable here.
-set(LOCAL_COMMANDS format index compdb clean-index)
 set(CRT_dynamic "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 set(CRT_static "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(NOT_PROGRAMS "\\.(pdb|ilk|lib|exp|dll|s|disasm|json)$")
-set(COLUMN_LIMIT 100)
 set(ALL_debug debug sanitize)
 set(ALL_sanitize sanitize)
 set(ALL_release release)
-# vswhere has this fixed location; see https://github.com/microsoft/vswhere.
-set(VSWHERE_DIR "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/Installer")
 if(NOT DEFINED BUILD_SCRIPT)
     set(BUILD_SCRIPT "cmake -P build.cmake --")
 endif()
@@ -161,44 +97,24 @@ set(usage [=[
 usage: @BUILD_SCRIPT@ [command ...] [preset] [VARIABLE=value ...]
 
 commands:
-  all           the debug and sanitize builds, or only the PROFILE build when PROFILE is
-                sanitize or release
-  debug         -O0, full debug info, -pg, no default hardening, no PIE
-  sanitize      the debug flags plus -fsanitize=SANITIZE
-  release       -O2, hardened, PIE, link-time optimization (LTO)
-  run           build the PROFILE build of TARGET and run it with ARGS
-  debugger      build the PROFILE build of TARGET and start DEBUGGER on it with ARGS
-  qemu-system   boot a guest kernel or hypervisor image for the preset architecture
-  bare-build    compile a .c or .S payload into a bootable ELF
-  bare-run      boot a compiled bare-metal ELF in QEMU without a guest OS
-  index         compile_commands.json with the PROFILE flags, tags and cscope.out
-  compdb        compile_commands.json only (tags and cscope make the other two)
-  clean-index   remove compile_commands.json, tags and cscope.*
-  clean         remove bin/ and the build products of every configured tree in build/
-  distclean     clean, clean-index, build/, tool outputs and .cache/
-  unused        unused diagnostics of every source (clang) and unused functions (cppcheck)
-  format        clang-format every source in place (format-check only lists the changes)
-  check-column-limit
-                lines longer than @COLUMN_LIMIT@ columns, tab stops at the clang-format TabWidth
-  check-asm     inline assembly (\n\t formatting) and standalone .S style rules
-  check-agents  verify AGENTS.md, CLAUDE.md, and GEMINI.md are identical regular files
-  info          print target triple, flags, libc, and detected ISA extensions for the preset
-  disasm        disassemble built binaries in bin/<preset>/<profile>/ into .disasm files
-  audit         verify built ELF binaries match their preset, mode, PIE, RELRO, CET, and GNU_STACK
-  check         build every mode the preset can link and run its tests
-  tidy          clang-tidy over every source with the PROFILE flags
-  clangd-check  clangd parses every source and header and prints its errors
-  doctor        what this host has and lacks to build, run and debug the preset (every preset
-                when none is named), with the install command of each missing tool; exits
-                non-zero when the named preset, or else the default one, cannot build
-  list          print every program
-  -h, --help    print this help; with WSL or CONTAINER, the page about the runs there
+  all           build debug and sanitize, or build the selected PROFILE
+  debug         build with full debug information
+  sanitize      build with -fsanitize=SANITIZE
+  release       build with optimization and supported hardening
+  check         build Debug, Release, and Sanitize when the toolchain supports it
+  bare-build    compile .c or .S into a bootable ELF
+  clean         remove build products and bin/
+  distclean     remove bin/ and build/
+  doctor        check the compiler, SDK and build tools
+  -h, --help    print help
+
+Use scripts/runtime.py to run or debug built files, boot QEMU, or run tests.
+Use scripts/tools.py for source and binary inspection.
 
 variables (an unset variable keeps the value of the preset, else the default in parentheses,
 else the choice of the toolchain):
   PROFILE=debug|sanitize|release
-                         mode for all, run, debugger, index, unused, tidy, clangd-check and
-                         disasm (debug)
+                         configuration to build with all (default: debug)
   SANITIZE=<list>        sanitizers for sanitize, comma-separated (address,undefined)
   CC=<name|path>         C compiler
   TRIPLE=<triple>        target triple of a clang preset
@@ -219,31 +135,13 @@ else the choice of the toolchain):
   VCTOOLS_VERSION=<ver>  windows: VC tools version under SYSROOT
   WINSDK=<dir>           windows: Windows SDK directory, such as Windows Kits/10
   WINSDK_VERSION=<ver>   windows: Windows SDK version
-  TARGET=<dir>/<name>    the one program for the build commands, check, run and debugger
-  ARGS=<arguments>       arguments of the program for run and debugger
-  DEBUGGER=<name|path>   debugger override (default: GCC uses GDB, Clang uses LLDB)
-  RUNNER=<command>      command prefix for run and check, for example wine or a guest launcher
-  GDB_SOCKET=<path>     debugger, qemu-system, bare-run: wait for GDB or LLDB on a new Unix socket
-  QEMU_USER=on          force QEMU user mode for run, debugger or check on Linux
-  QEMU_SYSROOT=<dir>    root directory for the guest loader and libraries
-  QEMU_ACCEL=<name>     qemu-system accelerator (tcg, kvm, hvf or whpx; default tcg)
-  QEMU_VIRT=on          qemu-system with TCG: enable AArch64 EL2 or the RISC-V H extension
-  QEMU_MACHINE=<type>   qemu-system machine for the guest image (q35 on x86_64, virt otherwise)
-  QEMU_CPU=<model>      qemu-system CPU model and features (max under TCG)
-  QEMU_MEMORY=<size>    qemu-system memory, for example 4G (default 512M)
-  QEMU_GRAPHICS=on      show the guest display instead of using the serial console
-  QEMU_SSH_PORT=<port>  forward a loopback TCP port to the guest's SSH port
-  KERNEL=<file>        qemu-system: guest kernel or bootable hypervisor image
-  FIRMWARE=<file>      qemu-system: firmware image for -bios
-  DISK=<file>          qemu-system: raw boot or root disk opened in snapshot mode
-  INITRD=<file>        qemu-system: optional guest initramfs or initial RAM disk
-  KERNEL_ARGS=<args>   qemu-system: guest command line (serial console for the target)
+  TARGET=<dir>/<name>    build one program; scripts/tools.py list prints the names
   BARE_SOURCE=<path>    bare-build: .c or .S file, or a quoted list of source paths
   BARE_ENTRY=<symbol>   bare-build: function to call after CPU and stack setup (bare_main)
   BARE_OUTPUT=<path>    bare-build: ELF path (default: a fresh directory in bin/<preset>/bare-metal/)
-  BARE_IMAGE=<path>     bare-run: ELF to boot (default: output of an earlier bare-build in this command)
-  BARE_MODE=<mode>      bare-build and bare-run: kernel (default) or hypervisor
-  JOBS=<n>               parallel build jobs, and parallel tests of check (Ninja's default)
+  BARE_MODE=kernel|hypervisor
+                         select the bare-metal build mode (default: kernel)
+  JOBS=<n>               number of parallel build jobs (Ninja's default)
   WSL[=<distro>]         on windows, copy the sources into WSL and run the commands there
                          (the default distribution)
   WSL_DIR=<dir>          absolute or ~/ path of that copy (~/.cache/@ROOT_NAME@)
@@ -266,9 +164,8 @@ values keep their case, except those of PROFILE, LTO and CRT.
 
 Boot your own code without a guest OS:
   @BUILD_SCRIPT@ bare-build aarch64-linux-clang BARE_SOURCE=payload.S
-  @BUILD_SCRIPT@ bare-run aarch64-linux-clang BARE_IMAGE=<printed path>
-  Run bare-build bare-run in that order in one command to pass the ELF automatically.
-  Define bare_main in the payload and use GDB_SOCKET=<new path> to stop at reset.
+  python3 scripts/runtime.py bare-run <printed ELF path>
+  Bare-build also accepts riscv32-linux-gcc and riscv32-linux-clang.
   See docs/qemu/bare-metal.md for target modes and debugger commands.]=])
 string(CONFIGURE "${usage}" usage @ONLY)
 string(APPEND usage "\n\nTab completion: source scripts/shell-completion.sh in Bash or Zsh. "
@@ -311,13 +208,6 @@ function(program_names out)
     set(${out} "${names}" PARENT_SCOPE)
 endfunction()
 
-# The program that the examples of the help pages name: the first one of this project.
-program_names(example_programs)
-set(EXAMPLE_TARGET "<dir>/<name>")
-if(example_programs)
-    list(GET example_programs 0 EXAMPLE_TARGET)
-endif()
-
 # The help page of a run in WSL: the copy, and the presets as this distribution sees them.
 if(DEFINED WSL_ORIGIN)
     set(wsl_distro "$ENV{WSL_DISTRO_NAME}")
@@ -334,18 +224,14 @@ deleted on Windows leaves the copy too. WSL_DIR=<dir> puts the copy elsewhere.
 
 programs  @ROOT_DIR@/bin/<preset>/<mode>/
           @windows_copy@\bin\<preset>/<mode>\ from Windows
-needs     cmake, ninja and the compiler of the preset in this distribution; gdb for the
-          debugger command; qemu-<arch> for check and run of another architecture
+needs     cmake, ninja and the compiler of the preset in this distribution.
+          Use scripts/runtime.py inside WSL to run the resulting Linux binaries.
 
 examples
-  @BUILD_SCRIPT@ check
-                every mode of the default preset, then its tests
-  @BUILD_SCRIPT@ run TARGET=@EXAMPLE_TARGET@
-                build one program and run it
-  @BUILD_SCRIPT@ debugger TARGET=@EXAMPLE_TARGET@
-                start gdb on that program in this terminal
-  @BUILD_SCRIPT@ check aarch64-linux-gcc
-                a cross build, tested under qemu-aarch64
+  @BUILD_SCRIPT@ debug
+                build the default preset in this distribution
+  @BUILD_SCRIPT@ debug aarch64-linux-gcc
+                cross-build a Linux executable
   @BUILD_SCRIPT@ debug x86_64-windows-clang SYSROOT=<dir>
                 a windows build, where <dir> holds VC and "Windows Kits", such as links to
                 "/mnt/c/Program Files/Microsoft Visual Studio/<version>/<edition>/VC" and
@@ -471,17 +357,6 @@ done
 printf '%s' "$dir"
 ]=])
 
-# Refuses the commands of LOCAL_COMMANDS in a copy, named by <where>.
-function(refuse_local_commands where)
-    foreach(command IN LISTS commands)
-        if(command IN_LIST LOCAL_COMMANDS)
-            fail("'${command}' writes files for this checkout, so it does not run in ${where}")
-        endif()
-    endforeach()
-endfunction()
-
-# Writes <stage>/sources.tar with the files of source_files() and sets <out_count> to their
-# number. The caller removes the archive.
 function(pack_sources stage out_count)
     source_files(files)
     list(LENGTH files file_count)
@@ -507,7 +382,6 @@ function(run_in_wsl)
     if(NOT host_os STREQUAL "Windows")
         fail("WSL works on a windows host; run ${BUILD_SCRIPT} in the distribution")
     endif()
-    refuse_local_commands(WSL)
     find_program(wsl_tool wsl NO_CACHE)
     if(NOT wsl_tool)
         fail("WSL: wsl.exe not found")
@@ -587,10 +461,6 @@ function(print_cli_completions prefix)
             program_names(values)
         elseif(key STREQUAL "PROFILE")
             set(values ${config_words})
-        elseif(key STREQUAL "DEBUGGER")
-            set(values gdb lldb)
-        elseif(key STREQUAL "QEMU_ACCEL")
-            set(values tcg kvm hvf whpx)
         elseif(key STREQUAL "BARE_MODE")
             set(values kernel hypervisor)
         elseif(key STREQUAL "AS")
@@ -601,8 +471,6 @@ function(print_cli_completions prefix)
             set(values dynamic static)
         elseif(key STREQUAL "LTO")
             set(values on off)
-        elseif(key MATCHES "^(QEMU_USER|QEMU_VIRT|QEMU_GRAPHICS)$")
-            set(values on)
         else()
             return()
         endif()
@@ -610,7 +478,7 @@ function(print_cli_completions prefix)
     else()
         set(values ${VARIABLES})
         list(TRANSFORM values APPEND "=")
-        list(PREPEND values ${COMMANDS} ${PRESETS} -h --help)
+        list(PREPEND values ${COMMANDS} ${PRESETS} ${BARE_ONLY_PRESETS} -h --help)
     endif()
     set(matches "")
     foreach(value IN LISTS values)
@@ -670,14 +538,18 @@ if(first LESS CMAKE_ARGC)
         endif()
         if(word IN_LIST COMMANDS)
             list(APPEND commands ${word})
-        elseif(word IN_LIST PRESETS AND NOT DEFINED preset)
+        elseif(word IN_LIST RUNTIME_COMMANDS)
+            fail("'${word}' moved to scripts/runtime.py; see its --help after building")
+        elseif(word IN_LIST TOOL_COMMANDS)
+            fail("'${word}' moved to scripts/tools.py; see its --help")
+        elseif((word IN_LIST PRESETS OR word IN_LIST BARE_ONLY_PRESETS) AND NOT DEFINED preset)
             set(preset "${word}")
         elseif(key IN_LIST VARIABLES AND NOT DEFINED arg_${key})
             if(value STREQUAL "" AND NOT key IN_LIST EMPTY_VARIABLES)
                 fail("${key} needs a value; see '${help_hint}'")
             endif()
             set(arg_${key} "${value}")
-        elseif(word IN_LIST PRESETS)
+        elseif(word IN_LIST PRESETS OR word IN_LIST BARE_ONLY_PRESETS)
             fail("a second preset '${word}' after '${preset}'; name one preset")
         elseif(key IN_LIST VARIABLES)
             fail("${key} is given twice, as '${arg_${key}}' and as '${value}'")
@@ -725,18 +597,14 @@ if(DEFINED arg_PROFILE)
         fail("PROFILE takes debug, sanitize or release, not '${arg_PROFILE}'")
     endif()
 endif()
-list(FIND config_words "${profile}" profile_index)
-if(profile_index EQUAL -1)
-    message(FATAL_ERROR "internal error: profile '${profile}' has no matching configuration")
-endif()
-list(GET CONFIGS ${profile_index} profile_config)
 # A sanitize build that the command line asks for stops when the toolchain cannot link the
-# sanitizers; all and check, which include it on their own, skip it with a note instead.
+# sanitizers; all, which includes it on its own, skips it with a note instead.
 set(sanitize_requested FALSE)
 if("sanitize" IN_LIST commands OR profile STREQUAL "sanitize")
     set(sanitize_requested TRUE)
 endif()
 list(TRANSFORM commands REPLACE "^all$" "${ALL_${profile}}")
+list(TRANSFORM commands REPLACE "^check$" "debug;sanitize;release")
 
 set(sanitize address,undefined)
 if(DEFINED arg_SANITIZE)
@@ -769,16 +637,10 @@ endif()
 if(DEFINED arg_TARGET)
     program_names(programs)
     if(NOT arg_TARGET IN_LIST programs)
-        fail("no program named '${arg_TARGET}'; '${BUILD_SCRIPT} list' prints the <dir>/<name>s")
+        fail("no program named '${arg_TARGET}'; 'scripts/tools.py list' prints the <dir>/<name>s")
     endif()
     string(REPLACE "/" "_" target_name "${arg_TARGET}")
 endif()
-foreach(command IN ITEMS run debugger)
-    if(command IN_LIST commands AND NOT DEFINED arg_TARGET)
-        fail("${command} needs TARGET=<dir>/<name>; '${BUILD_SCRIPT} list' prints them")
-    endif()
-endforeach()
-
 if(DEFINED arg_WSL_DIR AND NOT DEFINED arg_WSL)
     fail("WSL_DIR needs WSL; see '${help_hint}'")
 endif()
@@ -798,7 +660,7 @@ if(DEFINED arg_SYSROOT)
     set(sysroot "${arg_SYSROOT}")
     set(ENV{SYSROOT} "${sysroot}")
 endif()
-if(NOT commands STREQUAL "bare-run" AND NOT "$ENV{SYSROOT}" STREQUAL "" AND NOT IS_DIRECTORY "$ENV{SYSROOT}")
+if(NOT "$ENV{SYSROOT}" STREQUAL "" AND NOT IS_DIRECTORY "$ENV{SYSROOT}")
     fail("SYSROOT '$ENV{SYSROOT}' is not an existing directory")
 endif()
 if(DEFINED arg_CC)
@@ -812,7 +674,7 @@ set(preset_given TRUE)
 if(NOT DEFINED preset)
     set(preset_given FALSE)
     set(requests_build ${commands})
-    list(FILTER requests_build INCLUDE REGEX "^(debug|sanitize|release|check|run|debugger|index|compdb|info|disasm|unused|tidy|clangd-check|bare-build|doctor)$")
+    list(FILTER requests_build INCLUDE REGEX "^(debug|sanitize|release|bare-build|doctor)$")
     if(requests_build)
         select_default_preset(preset)
         if(preset_ERROR)
@@ -828,16 +690,17 @@ if(NOT DEFINED preset)
     else()
         set(candidates ${PRESETS})
         list(FILTER candidates INCLUDE REGEX "^${host_arch}-${host_os_lower}-")
-        if(NOT candidates AND ("qemu-system" IN_LIST commands OR "bare-run" IN_LIST commands))
-            fail("no native preset exists for ${host_arch}-${host_os_lower}. Name the guest preset")
-        endif()
         if(NOT candidates)
             set(candidates ${PRESETS})
         endif()
         list(GET candidates 0 preset)
     endif()
 endif()
-if(NOT preset IN_LIST PRESETS)
+if(preset IN_LIST BARE_ONLY_PRESETS)
+    if(NOT commands STREQUAL "bare-build")
+        fail("${preset} is available for bare-build only")
+    endif()
+elseif(NOT preset IN_LIST PRESETS)
     fail("no preset '${preset}'; see '${help_hint}'")
 endif()
 string(REGEX MATCH "^([a-z0-9_]+)-([a-z0-9_]+)-([a-z0-9_]+)$" preset_parts "${preset}")
@@ -847,58 +710,11 @@ endif()
 set(preset_arch "${CMAKE_MATCH_1}")
 set(preset_os "${CMAKE_MATCH_2}")
 set(preset_cc "${CMAKE_MATCH_3}")
-if(DEFINED arg_QEMU_USER)
-    if(NOT arg_QEMU_USER STREQUAL "on")
-        fail("QEMU_USER takes on, got '${arg_QEMU_USER}'")
-    endif()
-    if(NOT ("run" IN_LIST commands OR "debugger" IN_LIST commands OR "check" IN_LIST commands))
-        fail("QEMU_USER needs run, debugger or check")
-    endif()
-endif()
-if(DEFINED arg_RUNNER)
-    if(NOT ("run" IN_LIST commands OR "check" IN_LIST commands OR "doctor" IN_LIST commands))
-        fail("RUNNER needs run, check or doctor")
-    endif()
-    if(DEFINED arg_QEMU_USER)
-        fail("RUNNER and QEMU_USER select different runners; give one")
-    endif()
-endif()
-foreach(variable IN ITEMS QEMU_ACCEL QEMU_CPU QEMU_MEMORY QEMU_GRAPHICS)
-    if(DEFINED arg_${variable} AND NOT ("qemu-system" IN_LIST commands OR "bare-run" IN_LIST commands))
-        fail("${variable} needs qemu-system or bare-run")
-    endif()
-endforeach()
-foreach(variable IN ITEMS BARE_SOURCE BARE_ENTRY BARE_OUTPUT)
+foreach(variable IN ITEMS BARE_SOURCE BARE_ENTRY BARE_OUTPUT BARE_MODE)
     if(DEFINED arg_${variable} AND NOT "bare-build" IN_LIST commands)
         fail("${variable} needs bare-build")
     endif()
 endforeach()
-if(DEFINED arg_BARE_IMAGE AND NOT "bare-run" IN_LIST commands)
-    fail("BARE_IMAGE needs bare-run")
-endif()
-if(DEFINED arg_BARE_MODE AND NOT ("bare-build" IN_LIST commands OR "bare-run" IN_LIST commands))
-    fail("BARE_MODE needs bare-build or bare-run")
-endif()
-foreach(variable IN ITEMS QEMU_VIRT QEMU_MACHINE
-                          QEMU_SSH_PORT KERNEL FIRMWARE DISK INITRD KERNEL_ARGS)
-    if(DEFINED arg_${variable} AND NOT "qemu-system" IN_LIST commands)
-        fail("${variable} needs qemu-system")
-    endif()
-endforeach()
-if(DEFINED arg_GDB_SOCKET)
-    if(NOT ("debugger" IN_LIST commands OR "qemu-system" IN_LIST commands OR "bare-run" IN_LIST commands))
-        fail("GDB_SOCKET needs debugger, qemu-system or bare-run")
-    endif()
-    if(DEFINED arg_DEBUGGER AND "debugger" IN_LIST commands)
-        fail("GDB_SOCKET starts a stub for external GDB; omit DEBUGGER")
-    endif()
-endif()
-# The environment of sanitize programs that check and run start. Windows has no LeakSanitizer,
-# and AddressSanitizer there stops at detect_leaks.
-set(sanitizer_options UBSAN_OPTIONS print_stacktrace=1)
-if(NOT preset_os STREQUAL "windows")
-    list(APPEND sanitizer_options ASAN_OPTIONS detect_leaks=1)
-endif()
 foreach(variable IN LISTS WINDOWS_VARIABLES)
     if(DEFINED arg_${variable} AND NOT preset_os STREQUAL "windows")
         fail("${variable} applies to windows presets, not to ${preset}")
@@ -933,94 +749,6 @@ if(DEFINED sysroot OR DEFINED override_cc OR DEFINED override_ld)
     endif()
 endif()
 
-function(remove_globs)
-    foreach(pattern IN LISTS ARGN)
-        file(GLOB matches LIST_DIRECTORIES true "${ROOT_DIR}/${pattern}")
-        foreach(match IN LISTS matches)
-            file(REMOVE_RECURSE "${match}")
-        endforeach()
-    endforeach()
-endfunction()
-
-function(index_sources out)
-    execute_process(
-        COMMAND git ls-files -- "*.c" "*.h" "*.S"
-        WORKING_DIRECTORY "${ROOT_DIR}"
-        OUTPUT_VARIABLE files
-        RESULT_VARIABLE result
-        ERROR_QUIET
-    )
-    if(NOT result EQUAL 0 OR files STREQUAL "")
-        file(GLOB_RECURSE files
-            RELATIVE "${ROOT_DIR}"
-            "${ROOT_DIR}/*.c"
-            "${ROOT_DIR}/*.h"
-            "${ROOT_DIR}/*.S"
-        )
-        list(FILTER files EXCLUDE REGEX "^(build|bin)/")
-    else()
-        string(REGEX REPLACE "\n$" "" files "${files}")
-        string(REPLACE "\n" ";" files "${files}")
-    endif()
-    set(${out} "${files}" PARENT_SCOPE)
-endfunction()
-
-function(profile_compdb out)
-    if(NOT EXISTS "${binary_dir}/compile_commands.json")
-        fail("${binary_dir_rel} has no compile_commands.json; the generator of ${preset} has none")
-    endif()
-    file(READ "${binary_dir}/compile_commands.json" compdb)
-    string(JSON count LENGTH "${compdb}")
-    math(EXPR last_entry "${count} - 1")
-    set(kept "")
-    foreach(i RANGE ${last_entry})
-        string(JSON entry GET "${compdb}" ${i})
-        string(JSON file ERROR_VARIABLE no_file GET "${entry}" file)
-        if(file MATCHES "\\.S$")
-            continue()
-        endif()
-        string(JSON output ERROR_VARIABLE no_output GET "${entry}" output)
-        if(output MATCHES "/${profile_config}/")
-            string(APPEND kept ",\n${entry}")
-        endif()
-    endforeach()
-    if(kept STREQUAL "")
-        fail("${binary_dir_rel}/compile_commands.json has no ${profile} entries")
-    endif()
-    string(SUBSTRING "${kept}" 2 -1 kept)
-    foreach(flag -fkeep-inline-functions -fkeep-static-functions)
-        string(REPLACE " ${flag}" "" kept "${kept}")
-    endforeach()
-    file(WRITE "${binary_dir}/compile_commands.${profile}.json" "[\n${kept}\n]\n")
-    set(${out} "[\n${kept}\n]" PARENT_SCOPE)
-endfunction()
-
-function(merge_compdb out compdb_file)
-    set(merged "${${out}}")
-    file(READ "${compdb_file}" other_json)
-    string(JSON other_count LENGTH "${other_json}")
-    if(other_count GREATER 0)
-        math(EXPR other_last "${other_count} - 1")
-        foreach(j RANGE ${other_last})
-            string(JSON other_entry GET "${other_json}" ${j})
-            string(JSON other_file ERROR_VARIABLE no_f GET "${other_entry}" file)
-            string(JSON other_out ERROR_VARIABLE no_o GET "${other_entry}" output)
-            if(NOT other_file MATCHES "\\.S$" AND other_out MATCHES "/${profile_config}/")
-                string(FIND "${merged}" "\"${other_file}\"" already_in)
-                if(already_in EQUAL -1)
-                    foreach(flag -fkeep-inline-functions -fkeep-static-functions)
-                        string(REPLACE " ${flag}" "" other_entry "${other_entry}")
-                    endforeach()
-                    string(APPEND merged ",\n${other_entry}")
-                endif()
-            endif()
-        endforeach()
-    endif()
-    set(${out} "${merged}" PARENT_SCOPE)
-endfunction()
-
-# The value of a cache entry of the configured tree. file(STRINGS) escapes the semicolons of a
-# list value as \;, and the replacement turns the value back into a list.
 function(cache_entry out name)
     file(STRINGS "${binary_dir}/CMakeCache.txt" line REGEX "^${name}:[A-Z]+=")
     string(REGEX REPLACE "^${name}:[A-Z]+=" "" value "${line}")
@@ -1030,32 +758,6 @@ endfunction()
 
 # Reads the runner that the configure chose for the programs of this build, as
 # cmake/runner.cmake describes it, into run_kind, run_command, run_sysroot and run_reason.
-macro(load_runner)
-    cache_entry(run_kind RUN_KIND)
-    cache_entry(run_command RUN_COMMAND)
-    cache_entry(run_sysroot RUN_SYSROOT)
-    cache_entry(run_reason RUN_REASON)
-endmacro()
-
-function(analysis_program out name)
-    preset_value(${preset} binary_dir binaryDir)
-    string(REPLACE "\${sourceDir}" "${ROOT_DIR}" binary_dir "${binary_dir}")
-    string(REPLACE "\${presetName}" "${preset}" binary_dir "${binary_dir}")
-    cmake_path(ABSOLUTE_PATH binary_dir BASE_DIRECTORY "${ROOT_DIR}" NORMALIZE)
-    set(compiler "")
-    if(EXISTS "${binary_dir}/CMakeCache.txt")
-        cache_entry(compiler CMAKE_C_COMPILER)
-    endif()
-    if(compiler STREQUAL "")
-        preset_requirements(${preset} need)
-        set(compiler "${need_COMPILER}")
-    endif()
-    family_program(tool "${compiler}" "${preset_cc}" "${name}")
-    set(${out} "${tool}" PARENT_SCOPE)
-    set(${out}_NAME "${tool_NAME}" PARENT_SCOPE)
-endfunction()
-
-# A path in a flag string, quoted when it holds a space.
 function(flag_path out path)
     file(TO_CMAKE_PATH "${path}" path)
     if(path MATCHES "[ \t]")
@@ -1075,9 +777,6 @@ function(configure_definitions out)
     set(definitions "-DSANITIZE=${sanitize}" "-DENABLE_LTO=${lto}" "-DPROJECT_REQUIRE_LTO=${require_lto}")
     list(APPEND definitions
         "-DPROJECT_LIBC=${arg_LIBC}"
-        "-DPROJECT_RUNNER=${arg_RUNNER}"
-        "-DPROJECT_QEMU_USER=${arg_QEMU_USER}"
-        "-DPROJECT_QEMU_SYSROOT=${arg_QEMU_SYSROOT}"
     )
 
     set(compiler "")
@@ -1349,560 +1048,10 @@ foreach(command IN LISTS commands)
         list(LENGTH programs program_count)
         count_text(programs_text ${program_count} program programs)
         say("${label}: ${programs_text} in bin/${preset}/${command}/")
-    elseif(command STREQUAL "index" OR command STREQUAL "compdb")
-        configure_preset()
-        foreach(arch_prefix aarch64 riscv64 riscv32 x86_64)
-            set(cross_chosen "")
-            foreach(cc_suffix clang gcc)
-                set(cand "${arch_prefix}-${host_os_lower}-${cc_suffix}")
-                if(cand IN_LIST PRESETS_AVAILABLE AND NOT cand STREQUAL preset)
-                    set(cross_chosen "${cand}")
-                    break()
-                endif()
-            endforeach()
-            if(cross_chosen)
-                preset_value(${cross_chosen} cross_bin binaryDir)
-                string(REPLACE "\${sourceDir}" "${ROOT_DIR}" cross_bin "${cross_bin}")
-                string(REPLACE "\${presetName}" "${cross_chosen}" cross_bin "${cross_bin}")
-                if(NOT EXISTS "${cross_bin}/compile_commands.json")
-                    execute_process(
-                        COMMAND "${CMAKE_COMMAND}" --preset ${cross_chosen} -DSANITIZE=${sanitize}
-                        WORKING_DIRECTORY "${ROOT_DIR}"
-                        OUTPUT_QUIET
-                        ERROR_QUIET
-                    )
-                endif()
-            endif()
-        endforeach()
-        profile_compdb(entries)
-        string(REGEX REPLACE "\n\\]$" "" merged "${entries}")
-        set(extra_compdbs "")
-        foreach(p IN LISTS PRESETS_AVAILABLE)
-            if(p MATCHES "-clang$" AND NOT p STREQUAL preset)
-                list(APPEND extra_compdbs "${ROOT_DIR}/build/${p}/compile_commands.json")
-            endif()
-        endforeach()
-        foreach(p IN LISTS PRESETS_AVAILABLE)
-            if(NOT p MATCHES "-clang$" AND NOT p STREQUAL preset)
-                list(APPEND extra_compdbs "${ROOT_DIR}/build/${p}/compile_commands.json")
-            endif()
-        endforeach()
-        foreach(extra_db IN LISTS extra_compdbs)
-            if(NOT EXISTS "${extra_db}")
-                continue()
-            endif()
-            merge_compdb(merged "${extra_db}")
-        endforeach()
-        set(entries "${merged}\n]")
-        file(WRITE "${binary_dir}/compile_commands.${profile}.json" "${entries}\n")
-        string(JSON entry_count LENGTH "${entries}")
-        count_text(entries_text ${entry_count} entry entries)
-        set(state written)
-        if(EXISTS "${ROOT_DIR}/compile_commands.json")
-            file(SHA256 "${ROOT_DIR}/compile_commands.json" old_hash)
-            file(SHA256 "${binary_dir}/compile_commands.${profile}.json" new_hash)
-            if(old_hash STREQUAL new_hash)
-                set(state unchanged)
-            endif()
-        endif()
-        file(COPY_FILE
-            "${binary_dir}/compile_commands.${profile}.json"
-            "${ROOT_DIR}/compile_commands.json"
-            ONLY_IF_DIFFERENT
-        )
-        say("compile_commands.json: ${entries_text} with the ${profile} flags, ${state}")
-        if(command STREQUAL "compdb")
-            continue()
-        endif()
-        index_sources(sources)
-        list(LENGTH sources source_count)
-        count_text(files_text ${source_count} file files)
-        find_program(ctags_tool ctags NO_CACHE)
-        find_program(cscope_tool cscope NO_CACHE)
-        if(ctags_tool)
-            execute_process(
-                COMMAND "${ctags_tool}" -f tags ${sources}
-                WORKING_DIRECTORY "${ROOT_DIR}"
-            )
-            say("tags: ${files_text}")
-        else()
-            say("tags: skipped, ctags not found")
-        endif()
-        if(cscope_tool)
-            list(JOIN sources "\n" listing)
-            file(WRITE "${ROOT_DIR}/cscope.files" "${listing}\n")
-            execute_process(
-                COMMAND "${cscope_tool}" -bkqu -i cscope.files
-                WORKING_DIRECTORY "${ROOT_DIR}"
-            )
-            say("cscope.out: ${files_text}")
-        else()
-            say("cscope.out: skipped, cscope not found")
-        endif()
-    elseif(command STREQUAL "unused")
-        configure_preset()
-        profile_compdb(entries)
-        find_program(clang_tool clang NO_CACHE)
-        find_program(cppcheck_tool cppcheck NO_CACHE)
-        string(JSON entry_count LENGTH "${entries}")
-        math(EXPR last_entry "${entry_count} - 1")
-        set(sources "")
-        set(cppcheck_standard "")
-        foreach(i RANGE ${last_entry})
-            string(JSON file GET "${entries}" ${i} file)
-            if(NOT file MATCHES "\\.c$")
-                continue()
-            endif()
-            if(file IN_LIST sources)
-                continue()
-            endif()
-            string(JSON compile_command GET "${entries}" ${i} command)
-            separate_arguments(words UNIX_COMMAND "${compile_command}")
-            set(kept_words "")
-            set(take_next FALSE)
-            foreach(word IN LISTS words)
-                if(take_next)
-                    list(APPEND kept_words "${word}")
-                    set(take_next FALSE)
-                    continue()
-                endif()
-                if(word MATCHES "^-std=(c|gnu)([0-9]+)$")
-                    set(cppcheck_standard "--std=c${CMAKE_MATCH_2}")
-                endif()
-                if(word STREQUAL "-isystem" OR word STREQUAL "-I"
-                   OR word MATCHES "^-Xmicrosoft-")
-                    list(APPEND kept_words "${word}")
-                    set(take_next TRUE)
-                elseif(word MATCHES "^(--target=|-march=|-mabi=|--sysroot=|-std=|-D|-U|-I|-isystem)")
-                    list(APPEND kept_words "${word}")
-                endif()
-            endforeach()
-            set(words "${kept_words}")
-            list(APPEND sources "${file}")
-            if(clang_tool)
-                execute_process(
-                    COMMAND "${clang_tool}" -fsyntax-only ${words}
-                        -Wno-everything -Wunused -Wunused-parameter -Wunused-macros "${file}"
-                    WORKING_DIRECTORY "${ROOT_DIR}"
-                )
-            endif()
-        endforeach()
-        list(LENGTH sources c_source_count)
-        count_text(sources_text ${c_source_count} source sources)
-        if(clang_tool)
-            string(CONCAT unused_text
-                "unused (clang): -Wunused -Wunused-parameter -Wunused-macros "
-                "over ${sources_text} with the ${profile} definitions"
-            )
-            say("${unused_text}")
-        else()
-            say("unused (clang): skipped, clang not found")
-        endif()
-        if(cppcheck_tool AND sources)
-            say("unused (cppcheck): unusedFunction over ${sources_text}")
-            execute_process(
-                COMMAND "${cppcheck_tool}" ${cppcheck_standard} --enable=unusedFunction --quiet
-                    "--template={file}:{line}:{column}: {severity}: {message} [{id}]" ${sources}
-                WORKING_DIRECTORY "${ROOT_DIR}"
-                OUTPUT_VARIABLE report
-                ERROR_VARIABLE report
-            )
-            string(REGEX MATCHALL "[^\n]*\\[unusedFunction\\]" findings "${report}")
-            foreach(finding IN LISTS findings)
-                echo_line("${finding}")
-            endforeach()
-        else()
-            say("unused (cppcheck): skipped, cppcheck not found")
-        endif()
-    elseif(command STREQUAL "format" OR command STREQUAL "format-check")
-        index_sources(sources)
-        list(FILTER sources EXCLUDE REGEX "\\.S$")
-        find_program(clang_format_tool clang-format NO_CACHE)
-        if(NOT clang_format_tool)
-            fail("${command}: clang-format not found")
-        endif()
-        list(LENGTH sources source_count)
-        count_text(files_text ${source_count} file files)
-        if(command STREQUAL "format")
-            execute_process(
-                COMMAND "${clang_format_tool}" -i ${sources}
-                WORKING_DIRECTORY "${ROOT_DIR}"
-                RESULT_VARIABLE status
-            )
-            if(NOT status EQUAL 0)
-                fail("clang-format failed with exit status ${status}")
-            endif()
-            say("format: ${files_text} formatted in place")
-        else()
-            execute_process(
-                COMMAND "${clang_format_tool}" --dry-run --Werror ${sources}
-                WORKING_DIRECTORY "${ROOT_DIR}"
-                RESULT_VARIABLE status
-            )
-            if(NOT status EQUAL 0)
-                fail("format-check: clang-format would change the files listed above")
-            endif()
-            say("format-check: ${files_text} already formatted")
-        endif()
-    elseif(command STREQUAL "run" OR command STREQUAL "debugger")
-        configure_preset()
-        if(profile STREQUAL "sanitize" AND NOT sanitize_ok)
-            fail("${command}: ${preset} cannot link -fsanitize=${sanitize}")
-        endif()
-        build_config(${profile_config} ${profile})
-        load_runner()
-        if(command STREQUAL "debugger" AND DEFINED arg_GDB_SOCKET)
-            select_qemu_user(stub ${preset_arch} ${preset_os} ${host_os_lower} "${run_sysroot}")
-            set(run_kind "${stub_KIND}")
-            set(run_command "${stub_COMMAND}")
-            set(run_reason "${stub_REASON}")
-        endif()
-        set(program_rel "bin/${preset}/${profile}/${arg_TARGET}")
-        if(preset_os STREQUAL "windows")
-            string(APPEND program_rel ".exe")
-        endif()
-        set(program "${ROOT_DIR}/${program_rel}")
-        if(NOT EXISTS "${program}")
-            string(CONCAT text
-                "${command}: ${preset} does not build ${arg_TARGET}; "
-                "its configure lists the reason in a 'source skipped' line"
-            )
-            fail("${text}")
-        endif()
-        separate_arguments(program_args NATIVE_COMMAND "${arg_ARGS}")
-        if(profile STREQUAL "sanitize")
-            set_symbolizer_environment()
-            set(options ${sanitizer_options})
-            while(options)
-                list(POP_FRONT options name value)
-                if(NOT DEFINED ENV{${name}})
-                    set(ENV{${name}} "${value}")
-                endif()
-            endwhile()
-        endif()
-        if(command STREQUAL "run")
-            runner_prefix(prefix)
-            say("run: ${program_rel} ${arg_ARGS}")
-            execute_process(
-                COMMAND ${prefix} "${program}" ${program_args}
-                WORKING_DIRECTORY "${ROOT_DIR}"
-                RESULT_VARIABLE status
-            )
-            if(NOT status EQUAL 0)
-                exit_text(how "${status}")
-                if(how_SIGNAL)
-                    print_backtrace(run "${ROOT_DIR}" "${program}" ${program_args})
-                endif()
-                fail("run: ${program_rel} ${how}")
-            endif()
-            say("run: ${program_rel} exited with 0")
-        else()
-            start_debugger("${program}" ${program_args})
-        endif()
-    elseif(command STREQUAL "qemu-system")
-        start_qemu_system()
     elseif(command STREQUAL "bare-build")
-        build_bare_metal(bare_image)
-    elseif(command STREQUAL "bare-run")
-        run_bare_metal("${bare_image}")
+        build_bare_metal()
     elseif(command STREQUAL "doctor")
         doctor_command()
-    elseif(command STREQUAL "list")
-        program_names(programs)
-        foreach(program IN LISTS programs)
-            echo_line("${program}")
-        endforeach()
-    elseif(command STREQUAL "check-column-limit")
-        index_sources(sources)
-        find_program(python_tool NAMES python3 python NAMES_PER_DIR NO_CACHE)
-        find_program(clang_format_tool clang-format NO_CACHE)
-        if(NOT python_tool)
-            say("check-column-limit: skipped, python3 not found")
-        elseif(NOT clang_format_tool)
-            say("check-column-limit: skipped, clang-format not found")
-        else()
-            execute_process(
-                COMMAND "${python_tool}" -I "${ROOT_DIR}/scripts/check-column-limit.py"
-                    ${COLUMN_LIMIT} "${clang_format_tool}" ${sources}
-                WORKING_DIRECTORY "${ROOT_DIR}"
-                RESULT_VARIABLE status
-            )
-            if(NOT status EQUAL 0)
-                fail("check-column-limit failed with exit status ${status}")
-            endif()
-        endif()
-    elseif(command STREQUAL "check-asm")
-        index_sources(sources)
-        find_program(python_tool NAMES python3 python NAMES_PER_DIR NO_CACHE)
-        if(NOT python_tool)
-            say("check-asm: skipped, python3 not found")
-        else()
-            execute_process(
-                COMMAND "${python_tool}" -I "${ROOT_DIR}/scripts/check-asm.py" ${sources}
-                WORKING_DIRECTORY "${ROOT_DIR}"
-                RESULT_VARIABLE status
-            )
-            if(NOT status EQUAL 0)
-                fail("check-asm failed with exit status ${status}")
-            endif()
-        endif()
-    elseif(command STREQUAL "check-agents")
-        set(agent_files AGENTS.md CLAUDE.md GEMINI.md)
-        set(ref_hash "")
-        set(ref_name "")
-        foreach(agent_file IN LISTS agent_files)
-            set(full_path "${ROOT_DIR}/${agent_file}")
-            if(NOT EXISTS "${full_path}")
-                fail("check-agents: missing ${agent_file}")
-            endif()
-            if(IS_SYMLINK "${full_path}")
-                fail("check-agents: ${agent_file} must be a regular file, not a symlink")
-            endif()
-            file(SHA256 "${full_path}" file_hash)
-            if(ref_hash STREQUAL "")
-                set(ref_hash "${file_hash}")
-                set(ref_name "${agent_file}")
-            elseif(NOT file_hash STREQUAL ref_hash)
-                fail("check-agents: ${agent_file} differs from ${ref_name}")
-            endif()
-        endforeach()
-        say("check-agents: AGENTS.md, CLAUDE.md, and GEMINI.md are identical regular files")
-    elseif(command STREQUAL "audit")
-        find_program(python_tool NAMES python3 python NAMES_PER_DIR NO_CACHE)
-        if(NOT python_tool)
-            say("audit: skipped, python3 not found")
-        elseif(NOT EXISTS "${ROOT_DIR}/scripts/audit-binaries.py")
-            say("audit: skipped, this project has no scripts/audit-binaries.py")
-        else()
-            execute_process(
-                COMMAND "${python_tool}" -I "${ROOT_DIR}/scripts/audit-binaries.py"
-                WORKING_DIRECTORY "${ROOT_DIR}"
-                RESULT_VARIABLE status
-            )
-            if(NOT status EQUAL 0)
-                fail("audit failed with exit status ${status}")
-            endif()
-        endif()
-    elseif(command STREQUAL "info")
-        configure_preset()
-        find_program(python_tool NAMES python3 python NAMES_PER_DIR NO_CACHE)
-        if(python_tool AND EXISTS "${ROOT_DIR}/scripts/target-info.py")
-            execute_process(
-                COMMAND "${python_tool}" -I "${ROOT_DIR}/scripts/target-info.py"
-                    "${binary_dir}" "${profile}"
-                WORKING_DIRECTORY "${ROOT_DIR}"
-                RESULT_VARIABLE status
-            )
-            if(NOT status EQUAL 0)
-                fail("info failed with exit status ${status}")
-            endif()
-        else()
-            say("info: target=${preset}, build=${binary_dir_rel}, profile=${profile}")
-        endif()
-    elseif(command STREQUAL "disasm")
-        configure_preset()
-        build_config(${profile_config} ${profile})
-        analysis_program(objdump_tool objdump)
-        if(NOT objdump_tool)
-            fail("disasm: ${objdump_tool_NAME} is required for ${preset}")
-        else()
-            say("disasm: using ${objdump_tool}")
-            file(GLOB_RECURSE programs
-                LIST_DIRECTORIES false
-                "${ROOT_DIR}/bin/${preset}/${profile}/*"
-            )
-            list(FILTER programs EXCLUDE REGEX "${NOT_PROGRAMS}")
-            set(disasm_count 0)
-            foreach(prog IN LISTS programs)
-                execute_process(
-                    COMMAND "${objdump_tool}" -d --source "${prog}"
-                    OUTPUT_FILE "${prog}.disasm"
-                    ERROR_QUIET
-                    RESULT_VARIABLE res
-                )
-                if(res EQUAL 0)
-                    math(EXPR disasm_count "${disasm_count} + 1")
-                endif()
-            endforeach()
-            count_text(disasm_text ${disasm_count} disassembly disassemblies)
-            say("disasm: ${disasm_text} written in bin/${preset}/${profile}/ (*.disasm)")
-        endif()
-    elseif(command STREQUAL "check")
-        configure_preset()
-        get_filename_component(cmake_bin_dir "${CMAKE_COMMAND}" DIRECTORY)
-        set(test_options "")
-        if(DEFINED target_name)
-            list(APPEND test_options -R "^${target_name}$")
-        endif()
-        if(DEFINED arg_JOBS)
-            list(APPEND test_options --parallel ${arg_JOBS})
-        endif()
-        set(passed "")
-        foreach(config IN LISTS CONFIGS)
-            string(TOLOWER "${config}" word)
-            if(config STREQUAL "Sanitize" AND NOT sanitize_ok)
-                say("check (sanitize): skipped, ${preset} cannot link -fsanitize=${sanitize}")
-                continue()
-            endif()
-            build_config(${config} ${word})
-            execute_process(
-                COMMAND "${cmake_bin_dir}/ctest" --test-dir "${binary_dir}" -C ${config} -N
-                    ${test_options}
-                OUTPUT_VARIABLE listing
-            )
-            string(REGEX MATCH "Total Tests: ([0-9]+)" ignored "${listing}")
-            set(test_count "${CMAKE_MATCH_1}")
-            if(test_count STREQUAL "" OR test_count EQUAL 0)
-                say("check (${word}): no tests defined")
-                continue()
-            endif()
-            count_text(tests_text ${test_count} test tests)
-            say("check (${word}): ctest runs ${tests_text} in ${binary_dir_rel}/")
-            set_symbolizer_environment()
-            set(options ${sanitizer_options})
-            while(options)
-                list(POP_FRONT options name value)
-                set(ENV{${name}} "${value}")
-            endwhile()
-            execute_process(
-                COMMAND "${cmake_bin_dir}/ctest" --test-dir "${binary_dir}" -C ${config}
-                    --output-on-failure ${test_options}
-                RESULT_VARIABLE result
-            )
-            if(NOT result EQUAL 0)
-                load_runner()
-                explain_test_failures(failures ${config} "check (${word})")
-                if(failures STREQUAL "")
-                    fail("tests of ${preset} (${word}) failed")
-                endif()
-                fail("tests of ${preset} (${word}) failed: ${failures}")
-            endif()
-            list(APPEND passed ${word})
-        endforeach()
-        if(passed)
-            list(JOIN passed ", " passed_text)
-            say("check: the ${passed_text} tests passed")
-        else()
-            say("check: built every mode, no tests to run")
-        endif()
-    elseif(command STREQUAL "tidy" OR command STREQUAL "clangd-check")
-        configure_preset()
-        profile_compdb(entries)
-        string(REGEX REPLACE "\n\\]$" "" merged "${entries}")
-        file(GLOB extra_compdbs "${ROOT_DIR}/build/*/compile_commands.json")
-        foreach(extra_db IN LISTS extra_compdbs)
-            if(extra_db STREQUAL "${binary_dir}/compile_commands.json")
-                continue()
-            endif()
-            merge_compdb(merged "${extra_db}")
-        endforeach()
-        set(clang_compdb "${merged}\n]\n")
-        set(clang_dir "${binary_dir}/${profile}-compdb")
-        file(MAKE_DIRECTORY "${clang_dir}")
-        file(WRITE "${clang_dir}/compile_commands.json" "${clang_compdb}")
-        string(JSON entry_count LENGTH "${entries}")
-        math(EXPR last_entry "${entry_count} - 1")
-        set(sources "")
-        foreach(i RANGE ${last_entry})
-            string(JSON file GET "${entries}" ${i} file)
-            if(file MATCHES "\\.c$" AND NOT file IN_LIST sources)
-                list(APPEND sources "${file}")
-            endif()
-        endforeach()
-        list(LENGTH sources c_entry_count)
-        if(command STREQUAL "tidy")
-            find_program(tidy_tool clang-tidy NO_CACHE)
-            if(NOT tidy_tool)
-                fail("tidy: clang-tidy not found")
-            endif()
-            set(checks "")
-            set(checks_text "the checks of .clang-tidy")
-            if(NOT EXISTS "${ROOT_DIR}/.clang-tidy")
-                set(checks
-                    "--checks=clang-analyzer-*,clang-diagnostic-*,"
-                    "-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling"
-                )
-                string(CONCAT checks ${checks})
-                set(checks_text "clang-analyzer-* and clang-diagnostic-*")
-            endif()
-            count_text(sources_text ${c_entry_count} source sources)
-            say("tidy: ${checks_text} over ${sources_text} with the ${profile} flags")
-            execute_process(
-                COMMAND "${tidy_tool}" -p "${clang_dir}" --quiet
-                    --extra-arg=-Wno-language-extension-token ${checks} ${sources}
-                WORKING_DIRECTORY "${ROOT_DIR}"
-                RESULT_VARIABLE result
-            )
-            if(NOT result EQUAL 0)
-                fail("tidy: clang-tidy reported the errors above")
-            endif()
-            say("tidy: no errors")
-        else()
-            find_program(clangd_tool clangd NO_CACHE)
-            if(NOT clangd_tool)
-                fail("clangd-check: clangd not found")
-            endif()
-            string(JSON merged_count LENGTH "${clang_compdb}")
-            math(EXPR merged_last "${merged_count} - 1")
-            set(check_files "")
-            foreach(i RANGE ${merged_last})
-                string(JSON file GET "${clang_compdb}" ${i} file)
-                if(file MATCHES "\\.c$" AND NOT file IN_LIST check_files)
-                    list(APPEND check_files "${file}")
-                endif()
-            endforeach()
-            # A header belongs to this build when its directory holds no C source or holds one that
-            # the compile database compiles; the headers of a tree for another OS stay out.
-            index_sources(indexed)
-            set(built_dirs "")
-            set(source_dirs "")
-            foreach(file IN LISTS indexed)
-                if(file MATCHES "\\.c$")
-                    get_filename_component(dir "${file}" DIRECTORY)
-                    list(APPEND source_dirs "${dir}")
-                    if("${ROOT_DIR}/${file}" IN_LIST check_files)
-                        list(APPEND built_dirs "${dir}")
-                    endif()
-                endif()
-            endforeach()
-            foreach(header IN LISTS indexed)
-                if(header MATCHES "\\.h$")
-                    get_filename_component(dir "${header}" DIRECTORY)
-                    if(dir IN_LIST built_dirs OR NOT dir IN_LIST source_dirs)
-                        list(APPEND check_files "${header}")
-                    endif()
-                endif()
-            endforeach()
-            list(LENGTH check_files file_count)
-            count_text(files_text ${file_count} file files)
-            say("clangd-check: clangd over ${files_text} with the ${profile} flags")
-            set(errors 0)
-            foreach(file IN LISTS check_files)
-                execute_process(
-                    COMMAND "${clangd_tool}" "--compile-commands-dir=${clang_dir}" "--check=${file}"
-                    WORKING_DIRECTORY "${ROOT_DIR}"
-                    OUTPUT_VARIABLE out
-                    ERROR_VARIABLE out
-                )
-                string(REGEX MATCHALL "E\\[[^\n]*" lines "${out}")
-                list(FILTER lines EXCLUDE REGEX "tweak:|Failed to resolve URI")
-                list(LENGTH lines found)
-                if(found GREATER 0)
-                    math(EXPR errors "${errors} + ${found}")
-                    echo_line("${file}:")
-                    foreach(line IN LISTS lines)
-                        echo_line("  ${line}")
-                    endforeach()
-                endif()
-            endforeach()
-            if(errors GREATER 0)
-                fail("clangd-check: clangd reported the ${errors} errors above")
-            endif()
-            say("clangd-check: no errors")
-        endif()
-    elseif(command STREQUAL "clean-index")
-        remove_globs(${INDEX_FILES})
-        say("clean-index: removed compile_commands.json, tags and cscope.*")
     elseif(command STREQUAL "clean")
         file(GLOB trees LIST_DIRECTORIES true "${ROOT_DIR}/build" "${ROOT_DIR}/build/*")
         foreach(tree IN LISTS trees)
@@ -1923,39 +1072,11 @@ foreach(command IN LISTS commands)
         say("clean: removed bin/")
     elseif(command STREQUAL "distclean")
         file(REMOVE_RECURSE "${ROOT_DIR}/bin" "${ROOT_DIR}/build")
-        remove_globs(${INDEX_FILES} ${TOOL_OUTPUTS})
-        set(removed "bin/, build/, compile_commands.json, tags, cscope.*, tool outputs")
-        string(APPEND removed " (gmon.out, perf.data, uftrace.data, core, valgrind) and .cache/")
-        say("distclean: removed ${removed}")
+        say("distclean: removed bin/ and build/")
     else()
         message(FATAL_ERROR "internal error: unhandled command '${command}'")
     endif()
 endforeach()
-
-if(configured AND EXISTS "${ROOT_DIR}/compile_commands.json" AND NOT "index" IN_LIST commands)
-    profile_compdb(entries)
-    string(REGEX REPLACE "\n\\]$" "" merged "${entries}")
-    file(GLOB extra_compdbs "${ROOT_DIR}/build/*/compile_commands.json")
-    foreach(extra_db IN LISTS extra_compdbs)
-        if(extra_db STREQUAL "${binary_dir}/compile_commands.json")
-            continue()
-        endif()
-        merge_compdb(merged "${extra_db}")
-    endforeach()
-    set(entries "${merged}\n]")
-    file(WRITE "${binary_dir}/compile_commands.${profile}.json" "${entries}\n")
-    file(SHA256 "${ROOT_DIR}/compile_commands.json" old_hash)
-    file(SHA256 "${binary_dir}/compile_commands.${profile}.json" new_hash)
-    if(NOT old_hash STREQUAL new_hash)
-        file(COPY_FILE
-            "${binary_dir}/compile_commands.${profile}.json"
-            "${ROOT_DIR}/compile_commands.json"
-        )
-        string(JSON entry_count LENGTH "${entries}")
-        count_text(entries_text ${entry_count} entry entries)
-        say("compile_commands.json: ${entries_text} with the ${profile} flags, written")
-    endif()
-endif()
 
 if(configured)
     foreach(word IN LISTS config_words)

@@ -16,17 +16,18 @@ In assembly, export `bare_main` and follow the target calling convention. Use
 ```sh
 ./build.sh bare-build aarch64-linux-clang BARE_SOURCE=payload.c \
   BARE_OUTPUT=bin/aarch64-linux-clang/bare-metal/demo.elf
-./build.sh bare-run aarch64-linux-clang BARE_IMAGE=bin/aarch64-linux-clang/bare-metal/demo.elf
+python3 scripts/runtime.py bare-run bin/aarch64-linux-clang/bare-metal/demo.elf
 ```
 
 Without `BARE_OUTPUT`, the build prints the ELF path under `bin/<preset>/bare-metal/`.
-Use the same architecture and `BARE_MODE` in both stages. To build and run in a
-single invocation, list the two commands in order. The run uses the newly built
-ELF automatically.
+When building for hypervisor privilege, select the same mode when booting the image.
+The RV32 Linux compiler presets are available for `bare-build`. OpenSBI loads
+the payload without a Linux sysroot.
 
 ```sh
-./build.sh bare-build bare-run riscv64-linux-clang \
-  'BARE_SOURCE=trap.S payload.c' BARE_MODE=hypervisor
+./build.sh bare-build riscv64-linux-clang 'BARE_SOURCE=trap.S payload.c' \
+  BARE_MODE=hypervisor BARE_OUTPUT=bin/riscv64-linux-clang/bare-metal/demo.elf &&
+  python3 scripts/runtime.py bare-run bin/riscv64-linux-clang/bare-metal/demo.elf --mode hypervisor
 ```
 
 The AArch64 example starts in EL1. The RISC-V example boots through OpenSBI into HS-mode.
@@ -49,7 +50,7 @@ it under `<arch>/bare-metal/<topic>/` or `riscv/rv{32,64}/bare-metal/<topic>/`.
 
 | Architecture | `BARE_MODE=kernel` | `BARE_MODE=hypervisor` |
 |---|---|---|
-| x86_64 | 64-bit Ring 0 with identity-mapped low memory on the `q35` machine | Starts in Ring 0 with AMD SVM under TCG. With `QEMU_ACCEL=kvm`, QEMU requires the Linux host's nested VMX or SVM feature. The payload enters VMX operation or starts an SVM guest. |
+| x86_64 | 64-bit Ring 0 with identity-mapped low memory on the `q35` machine | Starts in Ring 0 with AMD SVM under TCG. With `--accel kvm`, QEMU requires the Linux host's nested VMX or SVM feature. The payload enters VMX operation or starts an SVM guest. |
 | AArch64 | EL1 on the `virt` machine | TCG starts the payload in EL2. The payload configures the EL1 context and the EL2 exception vectors for transitions. |
 | RV32 and RV64 | OpenSBI starts the payload in S-mode. TCG disables H. | TCG enables H and OpenSBI starts the payload in HS-mode. The payload configures its VS context and the HS trap vector. |
 
@@ -60,15 +61,14 @@ uses AMD SVM. [QEMU TCG internals](https://www.qemu.org/docs/master/devel/tcg.ht
 The startup code sets up the stack and masks interrupts. Add exception vectors,
 interrupt handlers, device drivers and page tables as needed for your payload.
 On RISC-V, integer-only `ilp32` or `lp64` is the default ABI and the toolchain
-uses `medany` at the OpenSBI load address. Use `MARCH` to select additional
-instructions supported by your simulated CPU. The x86_64 C compiler disables the
+uses `medany` at the OpenSBI load address. Set `MARCH` for payloads that use an additional ISA extension, and select a QEMU CPU
+that supports it with `--cpu`. The x86_64 C compiler disables the
 red zone and the x86_64 and AArch64 C compilers use general-purpose registers by
 default. Standard-library functions and compiler runtime calls must be supplied
 by the payload if it uses them.
 
 Use `CC`, `TRIPLE`, `AS`, `BINUTILS`, `LD`, `CFLAGS`, `ASMFLAGS` and `LDFLAGS` for
-toolchain overrides. Use `QEMU_ACCEL`, `QEMU_CPU`, `QEMU_MEMORY` or `QEMU_GRAPHICS=on`
-to select QEMU settings. The startup code and linker layout select the board and
+toolchain overrides. Use `--accel`, `--cpu`, `--memory`, or `--graphics` when booting the image. The startup code and linker layout select the board and
 boot image. Use [full-system QEMU](system-mode.md) for a separately built image or
 a different board.
 
@@ -81,8 +81,8 @@ socket paths.
 socket_dir=$(mktemp -d)
 ./build.sh bare-build aarch64-linux-clang BARE_SOURCE=payload.S \
   BARE_MODE=hypervisor BARE_OUTPUT=bin/aarch64-linux-clang/bare-metal/el2.elf
-./build.sh bare-run aarch64-linux-clang BARE_IMAGE=bin/aarch64-linux-clang/bare-metal/el2.elf \
-  BARE_MODE=hypervisor GDB_SOCKET="$socket_dir/guest.sock"
+python3 scripts/runtime.py bare-run bin/aarch64-linux-clang/bare-metal/el2.elf \
+  --mode hypervisor --socket "$socket_dir/guest.sock"
 ```
 
 Open the printed ELF in GDB or LLDB in a second terminal. Keep the debugger's

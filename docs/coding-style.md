@@ -19,7 +19,7 @@ When the upstream coding style in [`c-programming`](https://github.com/yugeun-so
 | **5.1–5.19 Formatting** | 100-column hard limit (`check-column-limit`), opening function brace on a new line (`AfterFunction: true`), mandatory control-flow braces (`InsertBraces: true`), pointer `*` attached to variable name, no vertical alignment of declarations/comments, multi-line macro `\` aligned on the right, preprocessor `#` pinned to column 1 with 1-space-per-depth indentation after `#` |
 | **5.3 Breaking long expressions** | End lines with the conditional operators `?` and `:`. Align both result operands with the condition. Break a long assignment inside the expression on its right-hand side. |
 | **5.11 Brace initialization** | Indent the members of a nested initializer by four spaces. |
-| **5.20 GCC/Clang inline assembly** | One instruction per string literal; every string except the final one ends with `\n\t`; enforced automatically by `./build.sh check-asm` |
+| **5.20 GCC/Clang inline assembly** | One instruction per string literal; every string except the final one ends with `\n\t`; enforced automatically by `python3 scripts/tools.py check-asm` |
 | **6.1–6.10 Naming** | `snake_case` functions/variables/tags/labels, `UPPER_SNAKE_CASE` macros/enums, verb-first function names, `is_`/`has_`/`can_`/`should_` boolean names, `g_`/`gs_`/`s_` static storage prefixes, explicit `struct`/`enum` tags without `typedef` |
 | **7.1–7.11 Declarations & types** | Exact-width types from `<stdint.h>` (`uint64_t`, `uint32_t`, `int32_t`, `uintptr_t`) and `size_t` to eliminate LP64 vs LLP64 data-model drift across Unix and Windows |
 | **10.3 Pointer parameters** | Unmodified pointers default to `const T *`; parameters whose target is mutated carry the `mut_` prefix; function parameters themselves are never modified in place (`./build.sh params`, MISRA C:2012 Rule 17.8) |
@@ -38,7 +38,7 @@ Put GAS examples in the architecture and topic directory for the instructions th
 3. **Preprocessed Assembly (`.S`) over Raw Assembler (`as`)**: Standalone assembly files use the uppercase `.S` extension and are compiled through the C compiler driver (`gcc` or `clang`), never by invoking `as` and `ld` raw.
 4. **AT&T Syntax Default on `x86_64`**: Keep GAS default AT&T syntax (`op src, dst`, `%reg`, `$imm`) so GCC and Clang integrated assemblers behave identically without `.intel_syntax noprefix` symbol-lookup ambiguities.
 5. **Hosted vs Freestanding (`NOSTDLIB`)**:
-   - Hosted study programs (`.c` or standalone `.S` defining `main`) link the platform C runtime and use `printf` + `assert` for self-verifying output under `ctest` / `qemu-user`.
+   - Hosted study programs (`.c` or standalone `.S` defining `main`) link the platform C runtime and use `printf` + `assert` for self-verifying output under `scripts/runtime.py test`.
    - Pure assembly programs marked `NOSTDLIB` in `CMakeLists.txt` compile and link with `-ffreestanding -nostdlib -static` (`_start` entry point, zero `crt1.o` or `libc` code).
 6. **Intrinsic Origin Comments**:
    - Every `#include` of an intrinsic or builtin header carries a trailing comment naming its [origin category](#intrinsic-origin-categories): `ISO C<ver> standard`, `arch vendor spec: <spec> (<compilers>)`, `compiler extension: <toolchain>`, or `third-party: <project>`.

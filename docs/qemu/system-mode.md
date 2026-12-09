@@ -3,11 +3,11 @@
 To compile and boot your own C or assembly without a guest OS, use
 [`bare-build` and `bare-run`](bare-metal.md).
 
-Use `qemu-system` with a kernel or boot disk for the preset architecture. TCG supports
+Use `qemu-system` with a kernel or boot disk and the guest architecture. TCG supports
 different host and guest CPUs. KVM, HVF and WHPX require a matching host architecture and
-a QEMU build with that accelerator. Use `QEMU_MACHINE` for a guest that needs a specific
-board. `FIRMWARE` supplies a firmware image and `DISK` attaches a raw image in snapshot
-mode. Use `QEMU_MEMORY` and `QEMU_GRAPHICS=on` for guests that need more RAM or a display.
+a QEMU build with that accelerator. Use `--machine` for a guest that needs a specific
+board. `--firmware` supplies a firmware image and `--disk` attaches a raw image in snapshot
+mode. Use `--memory` and `--graphics` for guests that need more RAM or a display.
 [QEMU system emulation](https://www.qemu.org/docs/master/system/introduction.html),
 [Direct Linux boot](https://www.qemu.org/docs/master/system/linuxboot.html).
 
@@ -15,11 +15,11 @@ On Apple Silicon, start an AArch64 Linux guest with HVF. The Linux image needs a
 initramfs, or a root disk with the corresponding kernel command line.
 
 ```sh
-./build.sh qemu-system aarch64-linux-clang QEMU_ACCEL=hvf \
-  KERNEL="$LINUX_IMAGE" INITRD="$LINUX_INITRAMFS"
+python3 scripts/runtime.py qemu-system aarch64 --accel hvf \
+  --kernel "$LINUX_IMAGE" --initrd "$LINUX_INITRAMFS" --kernel-args console=ttyAMA0
 ```
 
-Use `QEMU_ACCEL=tcg` for a different guest architecture. Add `QEMU_VIRT=on` for AArch64
+Use `--accel tcg` for a different guest architecture. Add `--virtualization` for AArch64
 EL2 or the RISC-V H extension. x86 TCG boots through the guest's kernel and user privilege
 levels. Nested hardware virtualization depends on the host and its accelerator configuration.
 [Arm virt machine](https://www.qemu.org/docs/master/system/arm/virt.html),
@@ -28,20 +28,20 @@ levels. Nested hardware virtualization depends on the host and its accelerator c
 ## Boot RISC-V with OpenSBI
 
 The RV32 and RV64 system commands boot with QEMU's bundled OpenSBI by default. Set
-`FIRMWARE` to use another OpenSBI image for the same architecture. OpenSBI starts the
+`--firmware` to use another OpenSBI image for the same architecture. OpenSBI starts the
 guest kernel in supervisor mode. QEMU user mode starts the Linux process directly.
 
-With TCG, RV32 and RV64 use QEMU's `max` CPU model. Set `QEMU_CPU=rv32` or
-`QEMU_CPU=rv64` to reproduce a guest's base CPU model.
+With TCG, RV32 and RV64 use QEMU's `max` CPU model. Set `--cpu rv32` or
+`--cpu rv64` to reproduce a guest's base CPU model.
 
 ## Debug a guest kernel
 
-For a kernel debugging session, add `GDB_SOCKET` and open the matching unstripped
-`vmlinux`. For a Linux debug boot, include the console setting and `nokaslr` in `KERNEL_ARGS`
+For a kernel debugging session, add `--socket <path>` or `--gdb-port <port>` and open the matching unstripped
+`vmlinux`. For a Linux debug boot, include the console setting and `nokaslr` in `--kernel-args`
 when the kernel supports it. The stub waits at reset. Attach and continue to a breakpoint
 in the kernel. Instruction pairs to inspect include `syscall`/`sysret` on x86-64,
 `svc`/`eret` on AArch64 and `ecall`/`sret` on RISC-V. Kernel entry labels vary by build.
-`QEMU_SSH_PORT` forwards a loopback port to the SSH service of an installed guest for remote
+`--ssh-port <port>` forwards a loopback port to the SSH service of an installed guest for remote
 shell access and debugger tunnels.
 [QEMU GDB usage](https://www.qemu.org/docs/master/system/gdb.html).
 
