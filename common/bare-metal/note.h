@@ -19,17 +19,17 @@
  */
 
 /* Privilege mode IDs stored in the 32-bit note descriptor (passed via -DBARE_MODE_ID=...). */
-#define BARE_MODE_KERNEL 1      /* EL1 / S-mode / Ring 0 kernel privilege */
-#define BARE_MODE_HYPERVISOR 2  /* EL2 / HS-mode / Ring 0 + SVM/VMX hypervisor privilege */
-#define BARE_MODE_SECURE 3      /* AArch64 Secure EL3 (Secure Monitor) */
-#define BARE_MODE_MACHINE 4     /* RISC-V M-mode (-bios none, no OpenSBI) */
-#define BARE_MODE_USER 5        /* EL0 / U-mode / Ring 3 unprivileged entry */
+#define BARE_MODE_KERNEL 1 /* EL1 / S-mode / Ring 0 kernel privilege */
+#define BARE_MODE_HYPERVISOR 2 /* EL2 / HS-mode / Ring 0 + SVM/VMX hypervisor privilege */
+#define BARE_MODE_SECURE 3 /* AArch64 Secure EL3 (Secure Monitor) */
+#define BARE_MODE_MACHINE 4 /* RISC-V M-mode (-bios none, no OpenSBI) */
+#define BARE_MODE_USER 5 /* EL0 / U-mode / Ring 3 unprivileged entry */
 
 /* ELF note header constants shared with scripts/run.py:inspect_elf(). */
-#define BARE_NOTE_OWNER "BARE"  /* Vendor/owner namespace string (null-terminated in ELF) */
-#define BARE_NOTE_NAMESZ 5      /* sizeof("BARE") including trailing NUL byte */
-#define BARE_NOTE_DESCSZ 4      /* Size of the uint32 BARE_MODE_ID payload in bytes */
-#define BARE_NOTE_TYPE 1        /* Note record type identifying bare-metal privilege mode */
+#define BARE_NOTE_OWNER "BARE" /* Vendor/owner namespace string (null-terminated in ELF) */
+#define BARE_NOTE_NAMESZ 5 /* sizeof("BARE") including trailing NUL byte */
+#define BARE_NOTE_DESCSZ 4 /* Size of the uint32 BARE_MODE_ID payload in bytes */
+#define BARE_NOTE_TYPE 1 /* Note record type identifying bare-metal privilege mode */
 
 /* clang-format off */
 #ifdef __ASSEMBLER__

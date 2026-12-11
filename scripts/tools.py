@@ -34,6 +34,7 @@ def companion(compiler, name):
     )
     return shutil.which(result.stdout.strip()) or shutil.which(name)
 
+
 CONFIGS = ('Debug', 'Sanitize', 'Release')
 TOOL_FILES = (
     'compile_commands.json',

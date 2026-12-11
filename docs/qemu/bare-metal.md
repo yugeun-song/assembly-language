@@ -8,10 +8,14 @@ In assembly, export `bare_main` and follow the target calling convention. Use
 `BARE_SOURCE` to link multiple files.
 
 ```sh
+# Modern --flag + positional source style:
+./build.sh --bare-metal aarch64-linux-gcc payload.s --mode el3 --addr-mode 4k-52 -o bin/el3.elf
+python3 scripts/run.py --bare bin/el3.elf
+python3 scripts/run.py --bare --debug bin/el3.elf
+
+# Equivalent KEY=VALUE style:
 ./build.sh bare-build aarch64-linux-gcc BARE_SOURCE=payload.s \
   BARE_ADDR_MODE=4k-52 BARE_OUTPUT=bin/aarch64-linux-gcc/bare-metal/demo.elf
-python3 scripts/run.py --bare bin/aarch64-linux-gcc/bare-metal/demo.elf
-python3 scripts/run.py --bare --debug bin/aarch64-linux-gcc/bare-metal/demo.elf
 ```
 
 Without `BARE_OUTPUT`, the build prints the ELF path under `bin/<preset>/bare-metal/`.

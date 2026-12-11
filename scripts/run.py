@@ -10,7 +10,6 @@ import platform
 import re
 import shlex
 import shutil
-import signal
 import stat
 import struct
 import subprocess
@@ -131,9 +130,13 @@ def inspect_elf(path):
                     has_interp = True
                 elif p_type == PT_NOTE:
                     if ei_class == 1:
-                        p_offset, _, _, p_filesz = struct.unpack_from(f'{endian}IIII', ph_data, off + 4)
+                        p_offset, _, _, p_filesz = struct.unpack_from(
+                            f'{endian}IIII', ph_data, off + 4
+                        )
                     else:
-                        p_offset, _, _, p_filesz = struct.unpack_from(f'{endian}QQQQ', ph_data, off + 8)
+                        p_offset, _, _, p_filesz = struct.unpack_from(
+                            f'{endian}QQQQ', ph_data, off + 8
+                        )
                     binary.seek(p_offset)
                     note_blob = binary.read(p_filesz)
                     pos = 0
@@ -490,7 +493,9 @@ def run_bare(args):
 def run_system(args):
     arch = args.arch or args.target
     if arch not in ARCHES:
-        raise ValueError(f'invalid argument: --system requires an architecture ({", ".join(ARCHES)})')
+        raise ValueError(
+            f'invalid argument: --system requires an architecture ({", ".join(ARCHES)})'
+        )
     if not (args.kernel or args.disk):
         raise ValueError('invalid argument: --system needs --kernel or --disk')
     command = build_system_command(args, arch=arch, bare=False)
@@ -548,8 +553,9 @@ def run_tests(args):
             print_command(cmd)
             result = subprocess.run(cmd)
             if result.returncode != entry.get('status', 0):
+                expected = entry.get('status', 0)
                 raise ValueError(
-                    f'{mode}/{name}: exit status {result.returncode}, expected {entry.get("status", 0)}'
+                    f'{mode}/{name}: exit status {result.returncode}, expected {expected}'
                 )
             total += 1
     if not found_manifest:
@@ -571,7 +577,7 @@ def parse_args(argv):
     mode_group.add_argument(
         '--native',
         action='store_true',
-        help='run a user-mode ELF directly on the host CPU (rejects cross-arch and bare-metal ELFs)',
+        help='run a user-mode ELF directly on the host CPU (rejects cross-arch/bare-metal)',
     )
     mode_group.add_argument(
         '--qemu-user',
@@ -602,7 +608,9 @@ def parse_args(argv):
     parser.add_argument('--arch', choices=ARCHES, help='assert or select target architecture')
     parser.add_argument('--debug', action='store_true', help='attach GDB or LLDB')
     parser.add_argument('--debugger', help='debugger path (GDB or LLDB)')
-    parser.add_argument('--sysroot', help='guest Linux loader and library directory for QEMU user mode')
+    parser.add_argument(
+        '--sysroot', help='guest Linux loader and library directory for QEMU user mode'
+    )
     parser.add_argument('--cpu', help='QEMU CPU model (default: max)')
 
     # Bare-metal and full-system QEMU options
@@ -624,7 +632,9 @@ def parse_args(argv):
     parser.add_argument('--firmware', help='firmware image passed to -bios (for --system)')
     parser.add_argument('--kernel-args', help='guest kernel command line (for --system)')
     parser.add_argument('--ssh-port', type=tcp_port, help='forward loopback port to guest SSH')
-    parser.add_argument('--virtualization', action='store_true', help='enable EL2 or RISC-V H (--system)')
+    parser.add_argument(
+        '--virtualization', action='store_true', help='enable EL2 or RISC-V H (--system)'
+    )
     parser.add_argument(
         '--qemu-arg',
         action='append',

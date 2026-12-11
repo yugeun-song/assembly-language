@@ -78,6 +78,26 @@ _project_completion_path_option()
     esac
 }
 
+_project_completion_flag_key()
+{
+    case "$1" in
+        --target) printf 'TARGET\n' ;;
+        --profile) printf 'PROFILE\n' ;;
+        --mode) printf 'BARE_MODE\n' ;;
+        --addr-mode) printf 'BARE_ADDR_MODE\n' ;;
+        --load-address) printf 'BARE_LOAD_ADDRESS\n' ;;
+        *) return 1 ;;
+    esac
+}
+
+_project_completion_flag_path()
+{
+    case "$1" in
+        --source|--output|-o|--sysroot) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 if [ -n "${ZSH_VERSION-}" ]; then
     if ! type compdef >/dev/null 2>&1; then
         autoload -Uz compinit
@@ -88,7 +108,10 @@ if [ -n "${ZSH_VERSION-}" ]; then
     # shellcheck disable=SC2154
     _project_zsh_completion()
     {
-        local launcher=${words[1]##*/} directory fragment=$PREFIX
+        local launcher=${words[1]##*/} directory fragment=$PREFIX prev='' flag_key=''
+        if (( CURRENT > 2 )); then
+            prev=${words[CURRENT-1]}
+        fi
         if [ "$launcher" = make ]; then
             local index
             local -a prior=()
@@ -98,6 +121,19 @@ if [ -n "${ZSH_VERSION-}" ]; then
             directory=$(_project_completion_make_dir "${prior[@]}") || { _make; return; }
         else
             directory=$(_project_completion_build_dir "${words[1]}") || { _files; return; }
+        fi
+        if _project_completion_flag_path "$prev"; then
+            _files
+            return
+        fi
+        if flag_key=$(_project_completion_flag_key "$prev"); then
+            local candidate
+            local -a candidates
+            while IFS= read -r candidate; do
+                candidates+=("${candidate#*=}")
+            done < <(_project_completion_candidates "$launcher" "$directory" "${flag_key}=${fragment}")
+            compadd -- "${candidates[@]}"
+            return
         fi
         if [[ "$fragment" = *=* ]] && _project_completion_path_option "${fragment%%=*}"; then
             compset -P '*='
@@ -119,13 +155,30 @@ if [ -n "${ZSH_VERSION-}" ]; then
 else
     _project_bash_completion()
     {
-        local launcher=${1##*/} fragment=$2 directory equals_prefix='' key=''
+        local launcher=${1##*/} fragment=$2 directory equals_prefix='' key='' prev='' flag_key=''
         COMPREPLY=()
+        if (( COMP_CWORD >= 2 )); then
+            prev=${COMP_WORDS[COMP_CWORD-1]}
+        fi
         if [ "$launcher" = make ]; then
             directory=$(_project_completion_make_dir "${COMP_WORDS[@]:1:COMP_CWORD-1}") ||
                 { if declare -F _make >/dev/null; then _make "$@"; fi; return; }
         else
             directory=$(_project_completion_build_dir "$1") || return
+        fi
+
+        if _project_completion_flag_path "$prev"; then
+            while IFS= read -r candidate; do
+                COMPREPLY+=("$candidate")
+            done < <(compgen -f -- "$fragment")
+            compopt -o filenames 2>/dev/null || :
+            return
+        fi
+        if flag_key=$(_project_completion_flag_key "$prev"); then
+            while IFS= read -r candidate; do
+                COMPREPLY+=("${candidate#*=}")
+            done < <(_project_completion_candidates "$launcher" "$directory" "${flag_key}=${fragment}")
+            return
         fi
 
         if [ "$fragment" = = ] && (( COMP_CWORD >= 2 )); then
