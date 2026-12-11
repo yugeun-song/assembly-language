@@ -50,7 +50,7 @@ report("programs" "bin/${TARGET_NAME}/<mode>/")
 string(CONCAT VALID_SOURCE_REGEX
     "^((x86_64|aarch64|common)/[A-Za-z0-9_+-]+"
     "|riscv/(rv32|rv64)/[A-Za-z0-9_+-]+"
-    "|riscv/[A-Za-z0-9_+-]+)/[A-Za-z0-9_+-]+\\.(c|S)$"
+    "|riscv/[A-Za-z0-9_+-]+)/[A-Za-z0-9_+-]+\\.(c|S|s)$"
 )
 
 # Reports that <path> is skipped for <reason> and records it, because build.cmake reads these to
@@ -64,7 +64,7 @@ endfunction()
 
 function(add_program path)
     cmake_parse_arguments(PARSE_ARGV 1 ARG
-        "OPTIMIZED;NO_GPROF;NOSTDLIB"
+        "OPTIMIZED;NO_GPROF;STDLIB"
         "DIALECT;MARCH"
         "SOURCES;LIBS;WHEN"
     )
@@ -76,7 +76,7 @@ function(add_program path)
     if(ARG_NO_GPROF)
         math(EXPR parsed "${parsed} + 1")
     endif()
-    if(ARG_NOSTDLIB)
+    if(ARG_STDLIB)
         math(EXPR parsed "${parsed} + 1")
     endif()
     if(DEFINED ARG_DIALECT)
@@ -164,7 +164,7 @@ function(add_program path)
     get_filename_component(name "${path}" NAME_WLE)
     string(REPLACE "/" "_" target_id "${dir}_${name}")
     add_executable(${target_id} "${path}" ${ARG_SOURCES})
-    if(PROJECT_LIBC AND NOT ARG_NOSTDLIB)
+    if(PROJECT_LIBC AND ARG_STDLIB)
         add_custom_command(TARGET ${target_id} POST_BUILD
             COMMAND "${CMAKE_COMMAND}" "-DLIBC_ELF=$<TARGET_FILE:${target_id}>"
                 "-DREQUESTED_LIBC=${PROJECT_LIBC}" "-DLIBC_READELF=${libc_readelf}"
@@ -215,17 +215,21 @@ function(add_program path)
         target_compile_options(${target_id} PRIVATE ${march_flags})
         string(APPEND note " (MARCH: ${march_flags})")
     endif()
-    if(ARG_NOSTDLIB)
+    if(NOT ARG_STDLIB)
         target_compile_options(${target_id} PRIVATE ${NOSTDLIB_COMPILE_FLAGS})
+        set(nostdlib_link ${NOSTDLIB_LINK_FLAGS})
+        if(NOT IS_WINDOWS AND NOT APPLE)
+            list(APPEND nostdlib_link -Wl,-z,noexecstack)
+        endif()
         set_target_properties(${target_id} PROPERTIES
-            LINK_OPTIONS "${NOSTDLIB_LINK_FLAGS}"
+            LINK_OPTIONS "${nostdlib_link}"
             INTERPROCEDURAL_OPTIMIZATION_RELEASE FALSE
         )
-        string(APPEND note " (NOSTDLIB)")
     else()
         target_link_options(${target_id} PRIVATE $<$<CONFIG:Release>:${RELEASE_PIE_LINK_FLAGS}>)
+        string(APPEND note " (STDLIB)")
     endif()
-    if(ARG_NO_GPROF OR ARG_NOSTDLIB)
+    if(ARG_NO_GPROF OR NOT ARG_STDLIB)
         if(ARG_NO_GPROF)
             string(APPEND note " (NO_GPROF)")
         endif()
@@ -238,7 +242,7 @@ function(add_program path)
     if(ARG_NO_GPROF)
         list(APPEND facts NO_GPROF)
     endif()
-    if(ARG_NOSTDLIB)
+    if(NOT ARG_STDLIB)
         list(APPEND facts FREESTANDING)
     endif()
     set(c_sources "${path}" ${ARG_SOURCES})
@@ -251,12 +255,10 @@ function(add_program path)
     report("source" "${path}${note}")
 endfunction()
 
-add_program(common/intrinsics/bit_builtins.c)
-
-add_program(x86_64/abi/standalone_main.S)
-add_program(aarch64/abi/standalone_main.S)
-add_program(riscv/rv32/abi/standalone_main.S)
-add_program(riscv/rv64/abi/standalone_main.S)
+add_program(x86_64/abi/standalone_main.S STDLIB)
+add_program(aarch64/abi/standalone_main.S STDLIB)
+add_program(riscv/rv32/abi/standalone_main.S STDLIB)
+add_program(riscv/rv64/abi/standalone_main.S STDLIB)
 
 get_property(skipped_programs GLOBAL PROPERTY SKIPPED_PROGRAMS)
 set(SKIPPED_PROGRAMS "${skipped_programs}" CACHE INTERNAL "")

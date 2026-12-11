@@ -16,7 +16,7 @@ Every change must pass this pipeline before you report it as done:
 
 ```bash
 ./build.sh check x86_64-linux-gcc
-python3 scripts/runtime.py test x86_64-linux-gcc
+python3 scripts/run.py --test x86_64-linux-gcc
 for check in check-column-limit check-asm check-agents unused format-check tidy clangd-check; do
     python3 scripts/tools.py "$check" || exit
 done
@@ -25,6 +25,29 @@ done
 Run the build and runtime commands with every preset the host can build and
 execute. Choose `--preset` for source analysis when several compile databases
 exist. Report skipped builds or tests with the reason.
+
+## Platform and target scope
+
+- **Bare-metal must stay host-OS-independent**: Keep `bare-build`,
+  `common/bare-metal/`, and `scripts/run.py --bare` free of Linux-host-only
+  assumptions so they work on Linux, BSD, macOS, and Windows wherever an ELF
+  cross toolchain and `qemu-system-<arch>` are installed.
+- **User-mode assumes Linux**: Both default freestanding (`-nostdlib -static`)
+  and `STDLIB`/`glibc` user-mode programs target Linux ELF. Do not add fragile
+  workarounds to emulate static `-nostdlib` user binaries or `qemu-user` on
+  macOS or Windows; rely on `CONTAINER=`, `WSL`, or `--system` there.
+- **Never drop multi-architecture, cross-build, or QEMU emulation**: Preserve
+  `x86_64`, `aarch64`, `riscv32`, and `riscv64` targets, cross-build presets,
+  and QEMU user/system execution in every change.
+- **Track upstream QEMU board memory maps in `common/bare-metal/boards.json`**:
+  QEMU hardcodes `q35` and `virt` physical memory maps in its upstream C
+  sources rather than an external config file. Keep `boards.json`,
+  `common/bare-metal/layout.ld`, startup page tables, and docs aligned with
+  the latest upstream QEMU by measuring `info mtree -f` whenever QEMU updates or changes board layouts (add version-aware handling if an
+  upstream layout change breaks older QEMU). Always account for how `-m`
+  DRAM sizing affects the layout (such as the `x86_64` `q35` 2 GiB PCI MMIO
+  hole at `[0x80000000, 0xffffffff]`, high PCIe MMIO boundaries on `aarch64`
+  and `riscv`, and the startup initial identity-map span).
 
 ## Sources
 
@@ -55,12 +78,15 @@ exist. Report skipped builds or tests with the reason.
   before every input is consumed.
 - Declare `"cc"` when the asm changes condition flags, and `"memory"` when
   it reads or writes memory outside its explicit operands.
-- `.S` files: 4-space indentation and no tab characters, labels at column 1,
-  `#` at column 1, AT&T syntax on `x86_64`.
-- Start every function in a `.S` file with `SYM_LANDING_PAD`
-  (`SYM_FUNC_START` adds it) and end the file with `SYM_GNU_NOTES`, both from
-  `common/linkage.h`. Release then keeps the IBT/SHSTK or BTI marking of the
-  binary.
+- `.S` and `.s` files: 4-space indentation and no tab characters, labels at
+  column 1, `#` at column 1 (in `.S`), AT&T syntax on `x86_64`.
+- Programs in `CMakeLists.txt` build freestanding (`-ffreestanding -nostdlib
+  -static`) by default. Pass `STDLIB` only on targets that genuinely require
+  `glibc`/`libc` or the C runtime.
+- Use `SYM_LANDING_PAD` (`SYM_FUNC_START` adds it) and `SYM_GNU_NOTES` from
+  `common/linkage.h` only in files that include `common/linkage.h` (such as
+  `STDLIB`, C-linked, or bare-metal startup files); plain freestanding assembly
+  files do not need that boilerplate.
 - Preserve callee-saved registers: `rbx, rbp, r12–r15` on System V
   `x86_64`; `rbx, rbp, rdi, rsi, r12–r15, xmm6–xmm15` on Microsoft x64;
   `x19–x28, x29, x30` on `aarch64`; `s0–s11, ra` on `riscv`.

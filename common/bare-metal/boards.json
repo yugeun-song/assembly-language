@@ -1,0 +1,82 @@
+{
+  "qemu_verified_version": "11.1.4",
+  "note": "Board hardware addresses are fixed by QEMU machine models (verified via 'info mtree -f' at -m 1G). This file is the repository's single source of truth for board defaults, reserved ranges, and load-address bounds enforced by cmake/bare-metal.cmake and scripts/run.py.",
+  "boards": {
+    "x86_64": {
+      "machine": "q35",
+      "default_memory": "1G",
+      "default_addr_mode": "4level",
+      "ram_base": "0x00100000",
+      "ram_end_1g": "0x40000000",
+      "low_ram_limit": "0x80000000",
+      "above_4g_base": "0x100000000",
+      "initial_identity_map_end": "0x40000000",
+      "load_address": "0x00100000",
+      "load_min": "0x00100000",
+      "load_max": "0x3fe00000",
+      "uart_kind": "io-port-com1",
+      "uart_base": "0x03f8",
+      "reserved": [
+        { "start": "0x00000000", "end": "0x000fffff", "purpose": "Legacy low 1 MiB (IVT, BDA, VGA MMIO, Option ROM, BIOS)" },
+        { "start": "0x80000000", "end": "0xffffffff", "purpose": "32-bit PCI MMIO hole (splits RAM when -m > 2G; excess moves to 0x100000000+)" },
+        { "start": "0xfffc0000", "end": "0xffffffff", "purpose": "Top-of-4GiB BIOS reset ROM" }
+      ]
+    },
+    "aarch64": {
+      "machine": "virt",
+      "default_memory": "1G",
+      "default_addr_mode": "4k-48",
+      "ram_base": "0x40000000",
+      "ram_end_1g": "0x80000000",
+      "high_mmio_base": "0x4010000000",
+      "initial_identity_map_end": "0x80000000",
+      "load_address": "0x40080000",
+      "load_min": "0x40080000",
+      "load_max": "0x7fe00000",
+      "uart_kind": "mmio-pl011",
+      "uart_base": "0x09000000",
+      "reserved": [
+        { "start": "0x00000000", "end": "0x3fffffff", "purpose": "Board MMIO (flash0/1, GIC 0x08000000, PL011 UART 0x09000000, PCIe)" },
+        { "start": "0x40000000", "end": "0x4007ffff", "purpose": "Initial 512 KiB DTB / boot stub headroom" }
+      ]
+    },
+    "riscv64": {
+      "machine": "virt",
+      "default_memory": "1G",
+      "default_addr_mode": "sv39",
+      "ram_base": "0x80000000",
+      "ram_end_1g": "0xc0000000",
+      "high_mmio_base": "0x400000000",
+      "initial_identity_map_end": "0x100000000",
+      "load_address": "0x80200000",
+      "load_min": "0x80200000",
+      "load_max": "0xbfd00000",
+      "uart_kind": "mmio-ns16550a",
+      "uart_base": "0x10000000",
+      "reserved": [
+        { "start": "0x00000000", "end": "0x7fffffff", "purpose": "Board MMIO (MROM, ACLINT 0x02000000, PLIC 0x0c000000, UART 0x10000000, flash)" },
+        { "start": "0x80000000", "end": "0x801fffff", "purpose": "OpenSBI M-mode firmware (2 MiB)" },
+        { "start": "0xbfe00000", "end": "0xbfffffff", "purpose": "DTB placed at top of 1 GiB RAM" }
+      ]
+    },
+    "riscv32": {
+      "machine": "virt",
+      "default_memory": "1G",
+      "default_addr_mode": "sv32",
+      "ram_base": "0x80000000",
+      "ram_end_1g": "0xc0000000",
+      "high_mmio_base": "0x300000000",
+      "initial_identity_map_end": "0x100000000",
+      "load_address": "0x80400000",
+      "load_min": "0x80400000",
+      "load_max": "0xbfd00000",
+      "uart_kind": "mmio-ns16550a",
+      "uart_base": "0x10000000",
+      "reserved": [
+        { "start": "0x00000000", "end": "0x7fffffff", "purpose": "Board MMIO (MROM, ACLINT 0x02000000, PLIC 0x0c000000, UART 0x10000000, flash)" },
+        { "start": "0x80000000", "end": "0x803fffff", "purpose": "OpenSBI M-mode firmware (4 MiB)" },
+        { "start": "0xbfe00000", "end": "0xbfffffff", "purpose": "DTB placed at top of 1 GiB RAM" }
+      ]
+    }
+  }
+}

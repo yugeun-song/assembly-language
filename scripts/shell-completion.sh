@@ -157,16 +157,58 @@ else
         complete -o default -F _project_bash_completion make
     fi
 fi
+_project_run_flags='--native --qemu-user --bare --system --test --arch --debug --debugger --sysroot --cpu --mode --qemu --accel --memory --graphics --machine --kernel --disk --initrd --firmware --kernel-args --ssh-port --virtualization --qemu-arg --connect --socket --gdb-port --profile --filter'
+_project_run_modes='kernel hypervisor secure machine user ring0 ring3 el3 el2 el1 el0 m hs s u'
+_project_run_arches='x86_64 aarch64 riscv32 riscv64'
+_project_run_accels='tcg kvm hvf whpx'
+_project_run_profiles='debug sanitize release'
+
 if command -v register-python-argcomplete >/dev/null 2>&1; then
     _project_completion_shell=bash
-    if [ -n "@{ZSH_VERSION-}" ]; then
+    if [ -n "${ZSH_VERSION-}" ]; then
         _project_completion_shell=zsh
     fi
-    for _project_cli in runtime.py tools.py; do
+    for _project_cli in run.py tools.py; do
         if [ -x "$_project_completion_root/scripts/$_project_cli" ]; then
             eval "$(register-python-argcomplete --shell "$_project_completion_shell" "./scripts/$_project_cli")"
+            eval "$(register-python-argcomplete --shell "$_project_completion_shell" "scripts/$_project_cli")"
         fi
     done
     unset _project_cli _project_completion_shell
+elif [ -n "${ZSH_VERSION-}" ]; then
+    _project_run_zsh_completion()
+    {
+        local prev=${words[CURRENT-1]}
+        case "$prev" in
+            --mode) compadd -- ${(z)_project_run_modes}; return ;;
+            --arch) compadd -- ${(z)_project_run_arches}; return ;;
+            --accel) compadd -- ${(z)_project_run_accels}; return ;;
+            --profile) compadd -- ${(z)_project_run_profiles}; return ;;
+        esac
+        if [[ "$PREFIX" == -* ]]; then
+            compadd -- ${(z)_project_run_flags}
+        else
+            _files
+        fi
+    }
+    compdef _project_run_zsh_completion ./scripts/run.py scripts/run.py
+else
+    _project_run_bash_completion()
+    {
+        local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
+        case "$prev" in
+            --mode) COMPREPLY=($(compgen -W "$_project_run_modes" -- "$cur")); return ;;
+            --arch) COMPREPLY=($(compgen -W "$_project_run_arches" -- "$cur")); return ;;
+            --accel) COMPREPLY=($(compgen -W "$_project_run_accels" -- "$cur")); return ;;
+            --profile) COMPREPLY=($(compgen -W "$_project_run_profiles" -- "$cur")); return ;;
+        esac
+        if [[ "$cur" == -* ]]; then
+            COMPREPLY=($(compgen -W "$_project_run_flags" -- "$cur"))
+        else
+            COMPREPLY=($(compgen -f -- "$cur"))
+            compopt -o filenames 2>/dev/null || :
+        fi
+    }
+    complete -o default -F _project_run_bash_completion ./scripts/run.py scripts/run.py
 fi
 unset _project_completion_root

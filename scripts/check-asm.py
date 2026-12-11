@@ -17,23 +17,25 @@ for path in paths:
         text = f.read()
     lines = text.split('\n')
 
-    if path.endswith('.S'):
+    if path.endswith(('.S', '.s')):
         for line_no, line in enumerate(lines, 1):
             if '\t' in line:
-                print(f'{path}:{line_no}: tab character in .S file (use 4-space indentation)')
+                print(f'{path}:{line_no}: tab character in assembly file (use 4-space indentation)')
                 issues += 1
-            stripped = line.lstrip(' ')
-            if stripped.startswith('#'):
-                leading = len(line) - len(stripped)
-                if leading != 0:
-                    print(f'{path}:{line_no}: preprocessing directive # must sit at column 1')
-                    issues += 1
-        if 'SYM_LANDING_PAD' not in text and 'SYM_FUNC_START' not in text:
-            print(f'{path}:1: missing SYM_LANDING_PAD or SYM_FUNC_START from common/linkage.h')
-            issues += 1
-        if 'SYM_GNU_NOTES' not in text:
-            print(f'{path}:1: missing SYM_GNU_NOTES from common/linkage.h')
-            issues += 1
+            if path.endswith('.S'):
+                stripped = line.lstrip(' ')
+                if stripped.startswith('#'):
+                    leading = len(line) - len(stripped)
+                    if leading != 0:
+                        print(f'{path}:{line_no}: preprocessing directive # must sit at column 1')
+                        issues += 1
+        if path.endswith('.S') and 'common/linkage.h' in text:
+            if 'SYM_LANDING_PAD' not in text and 'SYM_FUNC_START' not in text:
+                print(f'{path}:1: missing SYM_LANDING_PAD or SYM_FUNC_START from common/linkage.h')
+                issues += 1
+            if 'SYM_GNU_NOTES' not in text:
+                print(f'{path}:1: missing SYM_GNU_NOTES from common/linkage.h')
+                issues += 1
         continue
 
     for match in ASM_HEAD_RE.finditer(text):

@@ -48,7 +48,7 @@ set(gnu_debug
     -grecord-gcc-switches
     -fno-pie
 )
-set(gnu_debug_link -no-pie -rdynamic -Wl,--build-id)
+set(gnu_debug_link -no-pie -rdynamic -Wl,--build-id -Wl,--discard-none)
 set(gnu_gprof -pg)
 set(gnu_release
     -O2
@@ -211,6 +211,9 @@ foreach(config IN LISTS BUILD_CONFIGS)
     endif()
 endforeach()
 add_compile_options(${common})
+if(NOT IS_WINDOWS AND NOT APPLE)
+    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:ASM>,$<CONFIG:Debug,Sanitize>>:-Wa,-L>)
+endif()
 add_compile_definitions($<$<CONFIG:Release>:NDEBUG>)
 report("common flags" ${common})
 if(GPROF_FLAGS)

@@ -1,6 +1,6 @@
 # QEMU user mode and external debuggers
 
-On Linux, `scripts/runtime.py run` and `test` select QEMU user mode for a Linux target with a different CPU.
+On Linux, `scripts/run.py` selects QEMU user mode automatically for a Linux ELF with a different CPU.
 Use `--qemu-user` to emulate the matching CPU too. The host needs `qemu-*` for the selected
 architecture and the target runtime. `--debugger lldb` selects LLDB in the interactive debugger.
 [QEMU user mode](https://www.qemu.org/docs/master/user/main.html).
@@ -12,7 +12,7 @@ For a debugger in a separate terminal, start the stub and copy the socket path i
 ```sh
 socket_dir=$(mktemp -d)
 ./build.sh debug aarch64-linux-clang TARGET=aarch64/abi/standalone_main
-python3 scripts/runtime.py debug bin/aarch64-linux-clang/debug/aarch64/abi/standalone_main \
+python3 scripts/run.py --debug bin/aarch64-linux-clang/debug/aarch64/abi/standalone_main \
   --socket "$socket_dir/main.sock"
 ```
 

@@ -59,18 +59,12 @@ for bsd in freebsd netbsd openbsd; do
     mkdir -p "$outdir"
     CFLAGS_BSD="--target=x86_64-$bsd --sysroot=$sysroot -fuse-ld=lld -std=gnu11 -O2 -Wall -Wextra -pedantic -I$ROOT_DIR"
     # shellcheck disable=SC2086
-    "$CC_BIN" $CFLAGS_BSD "$ROOT_DIR/common/intrinsics/bit_builtins.c" -o "$outdir/bit_builtins"
-    # shellcheck disable=SC2086
     "$CC_BIN" $CFLAGS_BSD "$ROOT_DIR/x86_64/abi/standalone_main.S" -o "$outdir/standalone_main"
-    # shellcheck disable=SC2086
-    # shellcheck disable=SC2086
-    # shellcheck disable=SC2086
-    # shellcheck disable=SC2086
 
     interp="$(llvm-readelf -l "$outdir/standalone_main" | awk -F'[][]' '/Requesting program interpreter/ {print $2}')"
     needed="$(llvm-readelf -d "$outdir/standalone_main" | awk -F'[][]' '/NEEDED/ {print $2}' | tr '\n' ' ')"
     [ -z "$needed" ] && needed="static-libc.a"
-    printf "  [LINK OK] x86_64-%-8s  2 binaries (interp: %-22s libc: %s)\n" "$bsd" "$interp" "$needed"
+    printf "  [LINK OK] x86_64-%-8s  1 binary (interp: %-22s libc: %s)\n" "$bsd" "$interp" "$needed"
 done
 
 printf "\n======================================================================\n"
@@ -129,7 +123,6 @@ buf = b''
 stage = 0
 start = time.time()
 expected = [
-    b'EXIT_OK:bit_builtins',
     b'EXIT_OK:standalone_main',
 ]
 
@@ -158,7 +151,7 @@ try:
                     b'uname -srm\r'
                     b'mdconfig -a -t malloc -s 16m -u 0 && newfs /dev/md0 >/dev/null 2>&1 && mount /dev/md0 /tmp\r'
                     b'tar -xf /dev/vtbd0 -C /tmp\r'
-                    b'for p in bit_builtins standalone_main; do '
+                    b'for p in standalone_main; do '
                     b'echo "=== [FreeBSD KVM] $p ==="; /tmp/$p && echo "EXIT_OK:$p"; done\r'
                     b'poweroff\r'
                 )

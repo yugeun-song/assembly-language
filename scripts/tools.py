@@ -12,7 +12,27 @@ import subprocess
 import sys
 from pathlib import Path
 
-from runtime import BUILD_ROOT, ROOT, cache, companion, complete, invoke, tool
+from run import BUILD_ROOT, ROOT, complete, invoke, tool
+
+
+def cache(preset):
+    path = BUILD_ROOT / 'build' / preset / 'CMakeCache.txt'
+    if not path.is_file():
+        return {}
+    entries = (line.partition('=') for line in path.read_text(errors='replace').splitlines())
+    return {key.split(':', 1)[0]: value for key, sep, value in entries if ':' in key and sep}
+
+
+def companion(compiler, name):
+    if not compiler or not Path(compiler).is_file():
+        return shutil.which(name)
+    result = subprocess.run(
+        [compiler, f'-print-prog-name={name}'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return shutil.which(result.stdout.strip()) or shutil.which(name)
 
 CONFIGS = ('Debug', 'Sanitize', 'Release')
 TOOL_FILES = (
@@ -29,7 +49,7 @@ FAMILY_SUFFIX = {'gcc': 'objdump', 'clang': 'llvm-objdump'}
 
 def tracked_sources():
     result = subprocess.run(
-        ['git', 'ls-files', '-z', '--', '*.c', '*.h', '*.S'],
+        ['git', 'ls-files', '-z', '--', '*.c', '*.h', '*.S', '*.s'],
         cwd=ROOT,
         capture_output=True,
         text=True,

@@ -23,7 +23,7 @@ Clang and Ninja installed by Visual Studio when they are absent from PATH.
 ```sh
 ./build.sh debug aarch64-linux-clang TARGET=aarch64/abi/standalone_main \
   LIBC=glibc AS=external BINUTILS="$AARCH64_BINUTILS" LD=lld
-python3 scripts/runtime.py run bin/aarch64-linux-clang/debug/aarch64/abi/standalone_main
+python3 scripts/run.py bin/aarch64-linux-clang/debug/aarch64/abi/standalone_main
 ```
 
 If Clang cannot locate the SDK's GCC startup objects and built-ins, pass the directory

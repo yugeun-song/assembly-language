@@ -35,7 +35,7 @@ set(CONFIGS Debug Sanitize Release)
 string(TOLOWER "${CONFIGS}" config_words)
 set(COMMANDS all ${config_words} check bare-build clean distclean doctor)
 set(BARE_ONLY_PRESETS riscv32-linux-gcc riscv32-linux-clang)
-set(RUNTIME_COMMANDS run debugger qemu-system bare-run)
+set(RUNTIME_COMMANDS run debugger qemu-system bare-run bare-debug)
 set(TOOL_COMMANDS
     index compdb clean-index unused format format-check check-column-limit
     list check-asm check-agents info disasm audit tidy clangd-check
@@ -63,6 +63,8 @@ set(VARIABLES
     TARGET
     BARE_SOURCE
     BARE_MODE
+    BARE_ADDR_MODE
+    BARE_LOAD_ADDRESS
     BARE_ENTRY
     BARE_OUTPUT
     JOBS
@@ -108,7 +110,7 @@ commands:
   doctor        check the compiler, SDK and build tools
   -h, --help    print help
 
-Use scripts/runtime.py to run or debug built files, boot QEMU, or run tests.
+Use scripts/run.py to run or debug built files, boot QEMU, or run tests.
 Use scripts/tools.py for source and binary inspection.
 
 variables (an unset variable keeps the value of the preset, else the default in parentheses,
@@ -136,11 +138,19 @@ else the choice of the toolchain):
   WINSDK=<dir>           windows: Windows SDK directory, such as Windows Kits/10
   WINSDK_VERSION=<ver>   windows: Windows SDK version
   TARGET=<dir>/<name>    build one program; scripts/tools.py list prints the names
-  BARE_SOURCE=<path>    bare-build: .c or .S file, or a quoted list of source paths
+  BARE_SOURCE=<path>    bare-build: .c, .S, or .s file, or a quoted list of source paths
   BARE_ENTRY=<symbol>   bare-build: function to call after CPU and stack setup (bare_main)
   BARE_OUTPUT=<path>    bare-build: ELF path (default: a fresh directory in bin/<preset>/bare-metal/)
-  BARE_MODE=kernel|hypervisor
-                         select the bare-metal build mode (default: kernel)
+  BARE_MODE=<level>      bare-build: entry privilege / security level (default: kernel)
+                         x86_64: ring0 (kernel), hypervisor, ring3 (user)
+                         aarch64: el3 (secure), el2 (hypervisor), el1 (kernel), el0 (user)
+                         riscv32/64: m (machine), hs (hypervisor), s (kernel), u (user)
+  BARE_ADDR_MODE=<mode>  bare-build: paging / virtual address size mode per architecture
+                         x86_64: 4level (default), 5level (la57)
+                         aarch64: 4k-48 (default), bare, 4k-{39,52}, 16k-{36,47,48,52}, 64k-{42,48,52}
+                         riscv32: sv32 (default), bare; riscv64: sv39 (default), bare, sv48, sv57
+  BARE_LOAD_ADDRESS=<hex>
+                         bare-build: override physical load address (0x1000-aligned RAM address)
   JOBS=<n>               number of parallel build jobs (Ninja's default)
   WSL[=<distro>]         on windows, copy the sources into WSL and run the commands there
                          (the default distribution)
@@ -164,7 +174,7 @@ values keep their case, except those of PROFILE, LTO and CRT.
 
 Boot your own code without a guest OS:
   @BUILD_SCRIPT@ bare-build aarch64-linux-clang BARE_SOURCE=payload.S
-  python3 scripts/runtime.py bare-run <printed ELF path>
+  python3 scripts/run.py --bare <printed ELF path>
   Bare-build also accepts riscv32-linux-gcc and riscv32-linux-clang.
   See docs/qemu/bare-metal.md for target modes and debugger commands.]=])
 string(CONFIGURE "${usage}" usage @ONLY)
@@ -225,7 +235,7 @@ deleted on Windows leaves the copy too. WSL_DIR=<dir> puts the copy elsewhere.
 programs  @ROOT_DIR@/bin/<preset>/<mode>/
           @windows_copy@\bin\<preset>\<mode>\ from Windows
 needs     cmake, ninja and the compiler of the preset in this distribution.
-          Use scripts/runtime.py inside WSL to run the resulting Linux binaries.
+          Use scripts/run.py inside WSL to run the resulting Linux binaries.
 
 examples
   @BUILD_SCRIPT@ debug
@@ -462,7 +472,20 @@ function(print_cli_completions prefix)
         elseif(key STREQUAL "PROFILE")
             set(values ${config_words})
         elseif(key STREQUAL "BARE_MODE")
-            set(values kernel hypervisor)
+            set(values
+                kernel hypervisor secure machine user
+                ring0 ring3 el3 el2 el1 el0 m hs s u
+            )
+        elseif(key STREQUAL "BARE_ADDR_MODE")
+            set(values
+                bare 4level 5level la57
+                4k-39 4k-48 4k-52
+                16k-36 16k-47 16k-48 16k-52
+                64k-42 64k-48 64k-52
+                sv32 sv39 sv48 sv57
+            )
+        elseif(key STREQUAL "BARE_LOAD_ADDRESS")
+            set(values 0x00100000 0x40080000 0x80200000 0x80400000)
         elseif(key STREQUAL "AS")
             set(values integrated external)
         elseif(key STREQUAL "LIBC")
@@ -539,7 +562,7 @@ if(first LESS CMAKE_ARGC)
         if(word IN_LIST COMMANDS)
             list(APPEND commands ${word})
         elseif(word IN_LIST RUNTIME_COMMANDS)
-            fail("'${word}' moved to scripts/runtime.py; see its --help after building")
+            fail("'${word}' moved to scripts/run.py; see its --help after building")
         elseif(word IN_LIST TOOL_COMMANDS)
             fail("'${word}' moved to scripts/tools.py; see its --help")
         elseif((word IN_LIST PRESETS OR word IN_LIST BARE_ONLY_PRESETS) AND NOT DEFINED preset)
@@ -710,7 +733,7 @@ endif()
 set(preset_arch "${CMAKE_MATCH_1}")
 set(preset_os "${CMAKE_MATCH_2}")
 set(preset_cc "${CMAKE_MATCH_3}")
-foreach(variable IN ITEMS BARE_SOURCE BARE_ENTRY BARE_OUTPUT BARE_MODE)
+foreach(variable IN ITEMS BARE_SOURCE BARE_ENTRY BARE_OUTPUT BARE_MODE BARE_ADDR_MODE BARE_LOAD_ADDRESS)
     if(DEFINED arg_${variable} AND NOT "bare-build" IN_LIST commands)
         fail("${variable} needs bare-build")
     endif()

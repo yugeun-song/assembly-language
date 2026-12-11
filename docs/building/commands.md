@@ -18,11 +18,11 @@ cmake -P build.cmake -- [command ...] [preset] [PROFILE=debug|sanitize|release] 
 
 All C units compile as GNU11 (`-std=gnu11`) with `-Wall -Wextra -pedantic -Wshadow -Wno-unused-parameter -Wformat -Werror=format-security`. `cmake/flags.cmake` probes every flag under `-Werror` (link flags under `-Wl,--fatal-warnings`) and drops unsupported ones.
 
-- **Debug**: `-O0 -ggdb3 -fdebug-macro -fno-builtin -fno-inline -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-optimize-sibling-calls -fasynchronous-unwind-tables -fno-eliminate-unused-debug-types -fkeep-* -grecord-gcc-switches -ffp-contract=off -mno-relax -fno-pie`, with default hardening disabled (`-fno-stack-protector -fno-stack-clash-protection -fcf-protection=none -mbranch-protection=none -fno-ret-protector -U_FORTIFY_SOURCE`), linked `-no-pie -rdynamic -Wl,--build-id`.
-- **Sanitize**: Debug plus `-fsanitize=<SANITIZE> -fno-sanitize-recover=all` (`address,undefined` by default). Sanitizers instrument C code only (`.S` and inline `asm` are unchecked); `NOSTDLIB` targets pass `-fno-sanitize=all`. Cross toolchains without sanitizer runtimes skip Sanitize with a note.
+- **Debug**: `-O0 -ggdb3 -fdebug-macro -fno-builtin -fno-inline -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-optimize-sibling-calls -fasynchronous-unwind-tables -fno-eliminate-unused-debug-types -fkeep-* -grecord-gcc-switches -ffp-contract=off -mno-relax -fno-pie`, with default hardening disabled (`-fno-stack-protector -fno-stack-clash-protection -fcf-protection=none -mbranch-protection=none -fno-ret-protector -U_FORTIFY_SOURCE`), `-Wa,-L` for ELF assembly sources, linked `-no-pie -rdynamic -Wl,--build-id -Wl,--discard-none`.
+- **Sanitize**: Debug plus `-fsanitize=<SANITIZE> -fno-sanitize-recover=all` (`address,undefined` by default). Sanitizers instrument C code only (`.S`/`.s` and inline `asm` are unchecked); default freestanding targets pass `-fno-sanitize=all`. Cross toolchains without sanitizer runtimes skip Sanitize with a note.
 - **Release**: `-O2 -g -fexceptions -fasynchronous-unwind-tables -fstack-protector-strong -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fcf-protection=full -mbranch-protection=standard -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -DNDEBUG -fPIE`, linked `-pie -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,pack-relative-relocs -Wl,--as-needed -Wl,--build-id`, with LTO (`-DENABLE_LTO=OFF` disables LTO).
 
-`.S` files receive the config flags without C-only `-fkeep-*`, `-fno-builtin`, or `-ffp-contract`. `OPTIMIZED` adds `-O2` in all modes, `NO_GPROF` omits `-pg`, and `NOSTDLIB` builds freestanding static binaries (`-ffreestanding -nostdlib -static`).
+`.S` and `.s` files receive the config flags without C-only `-fkeep-*`, `-fno-builtin`, or `-ffp-contract`. Programs build freestanding static binaries (`-ffreestanding -nostdlib -static`) by default; `STDLIB` opts a target into the C runtime and platform `libc` (use it only when a target requires `glibc`/`stdlib`). `OPTIMIZED` adds `-O2` in all modes, and `NO_GPROF` omits `-pg` on `STDLIB` targets.
 
 ### Commands
 
@@ -34,8 +34,8 @@ All C units compile as GNU11 (`-std=gnu11`) with `-Wall -Wextra -pedantic -Wshad
 | `doctor` | verify the compiler, build tools and SDK |
 | `clean`, `distclean`, `help` | remove build outputs or show host presets |
 
-Run `python3 scripts/runtime.py --help` for `run`, `test`, `debug`, `qemu-system`, and
-`bare-run`. These commands open files from an existing build. Use
+Run `python3 scripts/run.py --help` for user-mode (`--native` / `--qemu-user`),
+`--bare`, `--system`, `--debug`, and `--test` options. These commands open files from an existing build. Use
 `python3 scripts/tools.py --help` for `list`, `audit`, `info`, `disasm`, editor indexes,
 formatting and static checks.
 
@@ -73,7 +73,7 @@ launcher must make the file available inside the guest.
 
 ```sh
 ./build.sh debug x86_64-windows-clang SYSROOT="$WINDOWS_SDK" TARGET=x86_64/abi/standalone_main
-python3 scripts/runtime.py run --runner wine bin/x86_64-windows-clang/debug/x86_64/abi/standalone_main.exe
+wine bin/x86_64-windows-clang/debug/x86_64/abi/standalone_main.exe
 ```
 
 See [QEMU user mode](../qemu/user-mode.md) and [full-system QEMU](../qemu/system-mode.md) for emulated runs.
@@ -85,7 +85,7 @@ printed by the build in the test command.
 
 ```bash
 ./build.sh check x86_64-linux-gcc &&
-  python3 scripts/runtime.py test x86_64-linux-gcc
+  python3 scripts/run.py --test x86_64-linux-gcc
 python3 scripts/tools.py format-check
 python3 scripts/tools.py check-asm
 python3 scripts/tools.py audit

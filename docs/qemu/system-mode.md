@@ -15,7 +15,7 @@ On Apple Silicon, start an AArch64 Linux guest with HVF. The Linux image needs a
 initramfs, or a root disk with the corresponding kernel command line.
 
 ```sh
-python3 scripts/runtime.py qemu-system aarch64 --accel hvf \
+python3 scripts/run.py --system aarch64 --accel hvf \
   --kernel "$LINUX_IMAGE" --initrd "$LINUX_INITRAMFS" --kernel-args console=ttyAMA0
 ```
 

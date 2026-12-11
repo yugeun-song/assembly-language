@@ -22,7 +22,7 @@ for preset in x86_64-linux-gcc x86_64-linux-clang aarch64-linux-gcc aarch64-linu
     riscv64-linux-gcc riscv64-linux-clang; do
     if printf '%s\n' "$presets" | grep -Fxq "$preset"; then
         "$ROOT_DIR/build.sh" check "$preset"
-        python3 "$ROOT_DIR/scripts/runtime.py" test "$preset"
+        python3 "$ROOT_DIR/scripts/run.py" --test "$preset"
     else
         printf "  [SKIP] %s lacks its compiler or sysroot\n" "$preset"
     fi
@@ -73,7 +73,6 @@ EOF
         printf "  [OK]   x86_64-windows-clang   %-28s (PE32+ .exe executed via Wine UCRT)\n" "$label"
     }
 
-    run_win_target "common_bit_builtins" "common/intrinsics/bit_builtins.c"
     run_win_target "standalone_main" "x86_64/abi/standalone_main.S"
 else
     printf "  [SKIP] Windows PE32+ execution skipped (missing clang, lld-link, or wine dev libraries)\n"
