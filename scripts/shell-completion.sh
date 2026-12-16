@@ -210,7 +210,7 @@ else
         complete -o default -F _project_bash_completion make
     fi
 fi
-_project_run_flags='--native --qemu-user --bare --system --test --arch --debug --debugger --sysroot --cpu --mode --qemu --accel --memory --graphics --machine --kernel --disk --initrd --firmware --kernel-args --ssh-port --virtualization --qemu-arg --connect --socket --gdb-port --profile --filter'
+_project_run_flags='--native --qemu-user --bare --system --test --arch --debug --debugger --sysroot --cpu --mode --qemu --accel --memory --graphics --machine --kernel --disk --initrd --firmware --kernel-args --ssh-port --virtualization --qemu-arg --connect --socket --gdb-port --profile --filter --wsl --wsl-distro --wsl-dir'
 _project_run_modes='kernel hypervisor secure machine user ring0 ring3 el3 el2 el1 el0 m hs s u'
 _project_run_arches='x86_64 aarch64 riscv32 riscv64'
 _project_run_accels='tcg kvm hvf whpx'
@@ -244,24 +244,24 @@ elif [ -n "${ZSH_VERSION-}" ]; then
             _files
         fi
     }
-    compdef _project_run_zsh_completion ./scripts/run.py scripts/run.py
+    compdef _project_run_zsh_completion ./scripts/run.py scripts/run.py ./debug.sh debug.sh ./build-debug.sh build-debug.sh ./scripts/build_debug.py scripts/build_debug.py
 else
     _project_run_bash_completion()
     {
         local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
         case "$prev" in
-            --mode) COMPREPLY=($(compgen -W "$_project_run_modes" -- "$cur")); return ;;
-            --arch) COMPREPLY=($(compgen -W "$_project_run_arches" -- "$cur")); return ;;
-            --accel) COMPREPLY=($(compgen -W "$_project_run_accels" -- "$cur")); return ;;
-            --profile) COMPREPLY=($(compgen -W "$_project_run_profiles" -- "$cur")); return ;;
+            --mode) mapfile -t COMPREPLY < <(compgen -W "$_project_run_modes" -- "$cur"); return ;;
+            --arch) mapfile -t COMPREPLY < <(compgen -W "$_project_run_arches" -- "$cur"); return ;;
+            --accel) mapfile -t COMPREPLY < <(compgen -W "$_project_run_accels" -- "$cur"); return ;;
+            --profile) mapfile -t COMPREPLY < <(compgen -W "$_project_run_profiles" -- "$cur"); return ;;
         esac
         if [[ "$cur" == -* ]]; then
-            COMPREPLY=($(compgen -W "$_project_run_flags" -- "$cur"))
+            mapfile -t COMPREPLY < <(compgen -W "$_project_run_flags" -- "$cur")
         else
-            COMPREPLY=($(compgen -f -- "$cur"))
+            mapfile -t COMPREPLY < <(compgen -f -- "$cur")
             compopt -o filenames 2>/dev/null || :
         fi
     }
-    complete -o default -F _project_run_bash_completion ./scripts/run.py scripts/run.py
+    complete -o default -F _project_run_bash_completion ./scripts/run.py scripts/run.py ./debug.sh debug.sh ./build-debug.sh build-debug.sh ./scripts/build_debug.py scripts/build_debug.py
 fi
 unset _project_completion_root

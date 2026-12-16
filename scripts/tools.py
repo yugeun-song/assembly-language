@@ -293,6 +293,88 @@ def inspect_binaries(args):
     return 0
 
 
+VS_LAUNCH_ARCHES = {
+    'riscv/rv64': ('riscv64-linux-gcc', 'riscv:rv64', '/usr/riscv64-linux-gnu'),
+    'aarch64': ('aarch64-linux-gcc', 'aarch64', '/usr/aarch64-linux-gnu'),
+}
+
+
+def generate_vs_launch(args):
+    definition = ROOT / 'CMakeLists.txt'
+    if not definition.is_file():
+        raise ValueError(f'missing {definition}')
+    remote_root = args.remote_root or f'~/.vs/{ROOT.name}'
+    if remote_root.startswith('~/'):
+        wsl = shutil.which('wsl')
+        if wsl:
+            cmd = [wsl]
+            if args.wsl_distro:
+                cmd += ['-d', args.wsl_distro]
+            probe = subprocess.run(
+                [*cmd, '-e', 'sh', '-c', 'printf "%s" "$HOME"'],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if probe.returncode == 0 and probe.stdout.startswith('/'):
+                remote_root = f'{probe.stdout}/{remote_root[2:]}'
+    configs = []
+    for file, name in re.findall(
+        r'^add_program\(([^\s)]+)(?:\s+NAME\s+([^\s)]+))?',
+        definition.read_text(),
+        re.MULTILINE,
+    ):
+        program_rel = name or Path(file).with_suffix('').as_posix()
+        for prefix, (preset, gdb_arch, sysroot) in VS_LAUNCH_ARCHES.items():
+            if not program_rel.startswith(f'{prefix}/'):
+                continue
+            binary = f'{remote_root}/bin/{preset}/{args.mode}/{program_rel}'
+            target_name = Path(program_rel).name
+            configs.append(
+                {
+                    'type': 'cppgdb',
+                    'name': f'QEMU {prefix} ({program_rel} :{args.port})',
+                    'project': 'CMakeLists.txt',
+                    'projectTarget': f'{target_name} ({binary})',
+                    'MIMode': 'gdb',
+                    'miDebuggerPath': args.gdb,
+                    'miDebuggerServerAddress': f'127.0.0.1:{args.port}',
+                    'debugServerPath': '/usr/bin/python3',
+                    'debugServerArgs': (
+                        f'{remote_root}/scripts/run.py --qemu-user --gdb-port {args.port} {binary}'
+                    ),
+                    'serverStarted': rf'awaiting GDB or LLDB at 127\.0\.0\.1:{args.port}',
+                    'filterStdout': True,
+                    'program': binary,
+                    'cwd': str(Path(binary).parent).replace('\\', '/'),
+                    'setupCommands': [
+                        {
+                            'text': f'set architecture {gdb_arch}',
+                            'description': f'Select {gdb_arch} target architecture',
+                            'ignoreFailures': False,
+                        },
+                        {
+                            'text': f'set sysroot {sysroot}',
+                            'description': f'Use {sysroot} for shared libraries',
+                            'ignoreFailures': True,
+                        },
+                        {
+                            'text': '-enable-pretty-printing',
+                            'description': 'Enable pretty printing',
+                            'ignoreFailures': True,
+                        },
+                    ],
+                }
+            )
+            break
+    output = ROOT / '.vs' / 'launch.vs.json'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    payload = {'version': '0.2.1', 'defaults': {}, 'configurations': configs}
+    output.write_text(json.dumps(payload, indent=2) + '\n')
+    print(f'=> {len(configs)} Visual Studio QEMU launch configurations in {output}')
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest='command', required=True)
@@ -318,6 +400,14 @@ def main():
         action.add_argument('--preset', required=name in ('info', 'disasm'))
         action.add_argument('--mode', choices=('debug', 'sanitize', 'release'), default='debug')
         action.add_argument('--merge', action='store_true', help='include other existing databases')
+    vs_launch = actions.add_parser(
+        'vs-launch', help='generate .vs/launch.vs.json QEMU attach configs from CMakeLists.txt'
+    )
+    vs_launch.add_argument('--mode', choices=('debug', 'sanitize', 'release'), default='debug')
+    vs_launch.add_argument('--port', type=int, default=1234, help='QEMU GDB server port')
+    vs_launch.add_argument('--gdb', default='/usr/bin/gdb', help='GDB path inside WSL2')
+    vs_launch.add_argument('--wsl-distro', help='WSL2 distribution name for resolving $HOME')
+    vs_launch.add_argument('--remote-root', help='WSL2 repository root (default: ~/.vs/<repo>)')
     complete(parser)
     args = parser.parse_args()
     try:
@@ -354,6 +444,8 @@ def main():
             return analyze_sources(args)
         if args.command in ('info', 'disasm'):
             return inspect_binaries(args)
+        if args.command == 'vs-launch':
+            return generate_vs_launch(args)
         return check_sources(args)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         print(f'error: {error}', file=sys.stderr)

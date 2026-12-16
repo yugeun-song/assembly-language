@@ -4,12 +4,14 @@
 # PYTHON_ARGCOMPLETE_OK
 
 import argparse
+import importlib
 import json
 import os
 import platform
 import re
 import shlex
 import shutil
+import socket
 import stat
 import struct
 import subprocess
@@ -27,6 +29,16 @@ HOST_ARCH = {'amd64': 'x86_64', 'arm64': 'aarch64'}.get(
 )
 HOST_OS = {'Darwin': 'macos'}.get(platform.system(), platform.system().lower())
 ELF_TARGETS = {(2, 62): 'x86_64', (2, 183): 'aarch64', (1, 243): 'riscv32', (2, 243): 'riscv64'}
+GDB_ARCH_NAMES = {
+    'x86_64': 'i386:x86-64',
+    'aarch64': 'aarch64',
+    'riscv32': 'riscv:rv32',
+    'riscv64': 'riscv:rv64',
+}
+PE_TARGETS = {0x8664: 'x86_64', 0xAA64: 'aarch64'}
+PE_MAGIC = b'MZ'
+PE_SIGNATURE = b'PE\x00\x00'
+PE_POINTER_OFFSET = 60
 PT_INTERP = 3
 PT_NOTE = 4
 BARE_MODE_NAMES = {1: 'kernel', 2: 'hypervisor', 3: 'secure', 4: 'machine', 5: 'user'}
@@ -51,7 +63,10 @@ BARE_MODE_ALIASES = {
 
 def complete(parser):
     if '_ARGCOMPLETE' in os.environ:
-        import argcomplete
+        try:
+            argcomplete = importlib.import_module('argcomplete')
+        except ModuleNotFoundError:
+            return
 
         argcomplete.autocomplete(parser)
 
@@ -71,7 +86,7 @@ def tool(name, *alternatives):
 
 
 def print_command(command):
-    display = subprocess.list2cmdline if os.name == 'nt' else shlex.join
+    display = subprocess.list2cmdline if HOST_OS == 'windows' else shlex.join
     print(f'=> {display([str(word) for word in command])}', flush=True)
 
 
@@ -162,11 +177,47 @@ def inspect_elf(path):
         raise ValueError(f'invalid argument: ELF has both PT_INTERP and bare-metal note: {path}')
 
     return {
+        'format': 'elf',
         'arch': arch,
         'kind': 'bare' if is_bare else 'user',
         'bare_mode': bare_mode,
         'dynamic': has_interp,
     }
+
+
+def inspect_pe(path):
+    """Inspect PE32+ headers to identify Windows executable architecture."""
+    with path.open('rb') as binary:
+        dos = binary.read(64)
+        if len(dos) < 64 or not dos.startswith(PE_MAGIC):
+            raise ValueError(f'invalid argument: not a PE binary: {path}')
+        pe_offset = struct.unpack_from('<I', dos, PE_POINTER_OFFSET)[0]
+        binary.seek(pe_offset)
+        header = binary.read(6)
+        if len(header) < 6 or not header.startswith(PE_SIGNATURE):
+            raise ValueError(f'invalid argument: missing PE signature: {path}')
+        machine = struct.unpack_from('<H', header, 4)[0]
+    arch = PE_TARGETS.get(machine)
+    if not arch:
+        raise ValueError(f'invalid argument: unsupported PE machine (0x{machine:04x}): {path}')
+    return {
+        'format': 'pe',
+        'arch': arch,
+        'kind': 'user',
+        'bare_mode': None,
+        'dynamic': True,
+    }
+
+
+def inspect_binary(path):
+    """Inspect ELF or PE executable headers without relying on file paths."""
+    with path.open('rb') as binary:
+        magic = binary.read(4)
+    if magic.startswith(b'\x7fELF'):
+        return inspect_elf(path)
+    if magic.startswith(PE_MAGIC):
+        return inspect_pe(path)
+    raise ValueError(f'invalid argument: unsupported binary format (expected ELF or PE): {path}')
 
 
 def find_sysroot(arch, explicit=None):
@@ -190,18 +241,55 @@ def socket_path(value):
     return path
 
 
+def debugger_kind(client):
+    stem = Path(client).stem.lower()
+    if 'lldb' in stem:
+        return 'lldb'
+    if 'gdb' in stem:
+        return 'gdb'
+    raise ValueError(f'expected GDB or LLDB, got {client}')
+
+
+def gdb_supports_arch(client, arch):
+    gdb_arch = GDB_ARCH_NAMES.get(arch)
+    if not gdb_arch:
+        return False
+    try:
+        result = subprocess.run(
+            [client, '-nx', '-batch', '-ex', f'set architecture {gdb_arch}'],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
 def select_debugger(explicit, arch, remote):
     if explicit:
         client = tool(explicit)
-        kind = Path(client).stem.lower()
-        if 'lldb' in kind:
-            return client, 'lldb'
-        if 'gdb' in kind:
-            return client, 'gdb'
-        raise ValueError(f'expected GDB or LLDB, got {explicit}')
+        return client, debugger_kind(client)
     if remote:
-        return tool('gdb-multiarch', f'{arch}-linux-gnu-gdb', 'gdb'), 'gdb'
-    return tool('gdb', 'lldb'), 'gdb'
+        if HOST_OS == 'windows':
+            candidates = ('lldb', 'gdb-multiarch', f'{arch}-linux-gnu-gdb', 'gdb')
+            client = tool(*candidates)
+            return client, debugger_kind(client)
+        if path := shutil.which('gdb-multiarch'):
+            return path, 'gdb'
+        if (path := shutil.which('gdb')) and gdb_supports_arch(path, arch):
+            return path, 'gdb'
+        if path := shutil.which(f'{arch}-linux-gnu-gdb'):
+            return path, 'gdb'
+        if path := shutil.which('lldb'):
+            return path, 'lldb'
+        raise ValueError(
+            f'cannot find a debugger supporting {arch}; install gdb-multiarch or pass --debugger'
+        )
+    candidates = ('lldb', 'gdb') if HOST_OS == 'windows' else ('gdb', 'lldb')
+    client = tool(*candidates)
+    return client, debugger_kind(client)
 
 
 def remote_client(client, kind, arch, executable, endpoint, sysroot=None, qemu_user=False):
@@ -262,7 +350,7 @@ def debug_with_qemu_user(prefix, command, client, kind, arch, executable, sysroo
 
 def run_user(args):
     executable = file_path(args.target)
-    info = inspect_elf(executable)
+    info = inspect_binary(executable)
     if info['kind'] != 'user':
         raise ValueError(
             f'invalid argument: {executable} is a bare-metal ELF; pass --bare to boot it'
@@ -271,7 +359,39 @@ def run_user(args):
     if args.arch and args.arch != arch:
         raise ValueError(f'invalid argument: {executable} is {arch}, not {args.arch}')
 
-    use_qemu = args.qemu_user or bool(args.socket) or (arch != HOST_ARCH)
+    if info['format'] == 'pe':
+        if args.qemu_user or args.socket or args.gdb_port or args.sysroot or args.cpu:
+            raise ValueError(
+                'QEMU user-mode options (--qemu-user, --socket, --gdb-port, --sysroot, --cpu) '
+                'apply to Linux ELF binaries only'
+            )
+        command = [str(executable), *args.program_args]
+        if HOST_OS == 'windows':
+            if arch != HOST_ARCH:
+                raise ValueError(
+                    f'invalid argument: {executable} is {arch}, cannot run natively on {HOST_ARCH}'
+                )
+            if not args.debug:
+                return invoke(command)
+            if args.connect:
+                client, kind = select_debugger(args.debugger, arch, remote=True)
+                return invoke(remote_client(client, kind, arch, executable, args.connect))
+            client, kind = select_debugger(args.debugger, arch, remote=False)
+            option = '--args' if kind == 'gdb' else '--'
+            return invoke([client, option, *command])
+        if args.native:
+            raise ValueError(f'invalid argument: PE binary cannot run natively on {HOST_OS}')
+        if args.debug:
+            raise ValueError(f'debugging PE binaries is supported on a Windows host, not {HOST_OS}')
+        return invoke([tool('wine'), *command])
+
+    if HOST_OS == 'windows':
+        raise ValueError(
+            f'Linux ELF user-mode binaries cannot run natively on Windows: {executable}; '
+            'pass --wsl to run in WSL2, or use --bare / --system with QEMU on PATH'
+        )
+
+    use_qemu = args.qemu_user or bool(args.socket) or bool(args.gdb_port) or (arch != HOST_ARCH)
     if args.native and arch != HOST_ARCH:
         raise ValueError(
             f'invalid argument: {executable} is {arch}, cannot run natively on {HOST_ARCH}; '
@@ -292,6 +412,14 @@ def run_user(args):
                 prefix += ['-L', sysroot]
 
     command = [str(executable), *args.program_args]
+    if args.socket:
+        endpoint = socket_path(args.socket)
+        print(f'=> awaiting GDB or LLDB at {endpoint}', flush=True)
+        return invoke([*prefix, '-g', str(endpoint), *command])
+    if args.gdb_port:
+        print(f'=> awaiting GDB or LLDB at 127.0.0.1:{args.gdb_port}', flush=True)
+        return invoke([*prefix, '-g', str(args.gdb_port), *command])
+
     if not args.debug:
         return invoke([*prefix, *command])
 
@@ -300,10 +428,6 @@ def run_user(args):
         return invoke(
             remote_client(client, kind, arch, executable, args.connect, sysroot, qemu_user=use_qemu)
         )
-    if args.socket:
-        endpoint = socket_path(args.socket)
-        print(f'=> awaiting GDB or LLDB at {endpoint}', flush=True)
-        return invoke([*prefix, '-g', str(endpoint), *command])
 
     client, kind = select_debugger(args.debugger, arch, remote=bool(prefix))
     if prefix:
@@ -320,16 +444,42 @@ def load_bare_board(arch):
     return data['boards'][arch]
 
 
+def find_qemu_system(explicit, arch):
+    if explicit:
+        return tool(explicit)
+    name = f'qemu-system-{arch}'
+    if path := shutil.which(name):
+        return path
+    if HOST_OS == 'windows':
+        roots = [
+            Path(os.environ.get('ProgramFiles', r'C:\Program Files')) / 'qemu',
+            Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs' / 'qemu',
+        ]
+        for root in roots:
+            candidate = root / f'{name}.exe'
+            if candidate.is_file():
+                return str(candidate)
+        raise ValueError(
+            f'cannot find {name} on Windows PATH or default QEMU directories; '
+            'install Windows QEMU, pass --qemu <path>, or pass --wsl/--wsl-distro to use WSL2 QEMU'
+        )
+    raise ValueError(f'cannot find {name}; install it or pass --qemu <path>')
+
+
 def build_system_command(args, image=None, arch=None, bare=False, bare_mode='kernel'):
+    if arch is None:
+        raise ValueError('missing target architecture')
     accel_hosts = {'kvm': 'linux', 'hvf': 'macos', 'whpx': 'windows'}
     if args.accel in accel_hosts and (HOST_OS, HOST_ARCH) != (accel_hosts[args.accel], arch):
         raise ValueError(f'{args.accel} needs a matching {arch} {accel_hosts[args.accel]} host')
     board = load_bare_board(arch) if bare else None
     cpu = args.cpu or {'kvm': 'host', 'hvf': 'host'}.get(args.accel, 'max')
     machine = (
-        board['machine'] if bare else (args.machine or ('q35' if arch == 'x86_64' else 'virt'))
+        board['machine']
+        if board is not None
+        else (args.machine or ('q35' if arch == 'x86_64' else 'virt'))
     )
-    memory = args.memory or (board['default_memory'] if bare else '512M')
+    memory = args.memory or (board['default_memory'] if board is not None else '512M')
     virt = (bare_mode == 'hypervisor') if bare else args.virtualization
     secure = (bare_mode == 'secure') if bare else False
     machine_mode = (bare_mode == 'machine') if bare else False
@@ -367,7 +517,7 @@ def build_system_command(args, image=None, arch=None, bare=False, bare_mode='ker
         cpu += ',h=off'
 
     command = [
-        tool(args.qemu or f'qemu-system-{arch}'),
+        find_qemu_system(args.qemu, arch),
         '-machine',
         machine,
         '-accel',
@@ -400,6 +550,20 @@ def build_system_command(args, image=None, arch=None, bare=False, bare_mode='ker
     return command
 
 
+def reserve_loopback_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(('127.0.0.1', 0))
+        return probe.getsockname()[1]
+
+
+def tcp_ready(port):
+    try:
+        with socket.create_connection(('127.0.0.1', port), timeout=0.1):
+            return True
+    except OSError:
+        return False
+
+
 def run_bare(args):
     image = file_path(args.target)
     info = inspect_elf(image)
@@ -421,13 +585,22 @@ def run_bare(args):
     if args.debug and not args.socket and not args.gdb_port:
         client, kind = select_debugger(args.debugger, arch, remote=True)
         with tempfile.TemporaryDirectory(prefix='qemu-bare-debug-') as directory:
-            sock = Path(directory) / 'guest.sock'
             serial_log = Path(directory) / 'serial.log'
+            if HOST_OS == 'windows':
+                port = reserve_loopback_port()
+                gdb_arg = f'tcp:127.0.0.1:{port}'
+                endpoint = f'127.0.0.1:{port}'
+                sock = None
+            else:
+                sock = Path(directory) / 'guest.sock'
+                gdb_arg = f'unix:{sock},server=on,wait=off'
+                endpoint = str(sock)
+                port = None
             qemu_cmd = [
                 *command,
                 '-S',
                 '-gdb',
-                f'unix:{sock},server=on,wait=off',
+                gdb_arg,
                 '-nic',
                 'none',
             ]
@@ -446,14 +619,23 @@ def run_bare(args):
                 try:
                     deadline = time.monotonic() + 10
                     while time.monotonic() < deadline and process.poll() is None:
-                        if sock.exists() and stat.S_ISSOCK(sock.stat().st_mode):
+                        ready = (
+                            tcp_ready(port)
+                            if port is not None
+                            else (
+                                sock is not None
+                                and sock.exists()
+                                and stat.S_ISSOCK(sock.stat().st_mode)
+                            )
+                        )
+                        if ready:
                             status = invoke(
                                 remote_client(
                                     client,
                                     kind,
                                     arch,
                                     image,
-                                    str(sock),
+                                    endpoint,
                                     sysroot=None,
                                     qemu_user=False,
                                 )
@@ -464,9 +646,13 @@ def run_bare(args):
                                     print(output, end='', flush=True)
                             return status
                         time.sleep(0.05)
-                    err = process.stderr.read().decode(errors='replace').strip()
+                    err = (
+                        process.stderr.read().decode(errors='replace').strip()
+                        if process.stderr is not None
+                        else ''
+                    )
                     raise ValueError(
-                        f'QEMU did not open its debugger socket: {sock}'
+                        f'QEMU did not open its debugger endpoint: {endpoint}'
                         + (f'\n{err}' if err else '')
                     )
                 finally:
@@ -535,15 +721,31 @@ def run_tests(args):
             name = entry['path']
             if not entry.get('test', True) or (args.filter and args.filter != name):
                 continue
-            path = directory / name
+            path = directory / (name + ('.exe' if '-windows-' in preset else ''))
             if not path.is_file():
                 raise ValueError(f'build {name} for {preset} {mode} first')
-            info = inspect_elf(path)
+            info = inspect_binary(path)
             if info['kind'] != 'user':
                 continue
             arch = info['arch']
             cmd = []
-            if args.qemu_user or arch != HOST_ARCH:
+            if info['format'] == 'pe':
+                if HOST_OS == 'windows':
+                    if arch != HOST_ARCH:
+                        raise ValueError(
+                            f'{mode}/{name}: PE binary is {arch}, cannot run natively on '
+                            f'{HOST_ARCH}'
+                        )
+                else:
+                    cmd = [tool('wine')]
+            elif HOST_OS == 'windows':
+                raise ValueError(
+                    f'{mode}/{name}: Linux ELF user-mode tests cannot run natively on Windows; '
+                    'pass --wsl to run in WSL2'
+                )
+            elif args.qemu_user or arch != HOST_ARCH:
+                if HOST_OS != 'linux':
+                    raise ValueError(f'QEMU user mode requires a Linux host, got {HOST_OS}')
                 cmd = [tool(f'qemu-{arch}', f'qemu-{arch}-static'), '-cpu', args.cpu or 'max']
                 if info['dynamic'] or args.sysroot:
                     sysroot = find_sysroot(arch, args.sysroot)
@@ -569,6 +771,65 @@ def tcp_port(value):
     if not 1 <= port <= 65535:
         raise argparse.ArgumentTypeError('port must be between 1 and 65535')
     return port
+
+
+def validate_args(parser, args):
+    use_wsl = args.wsl or bool(args.wsl_distro)
+    if args.wsl_dir and not use_wsl:
+        parser.error('--wsl-dir requires --wsl or --wsl-distro')
+    if use_wsl and HOST_OS != 'windows':
+        parser.error('--wsl and --wsl-distro apply on a Windows host only')
+    if args.socket and HOST_OS == 'windows' and not use_wsl:
+        parser.error(
+            '--socket (Unix domain socket) is not supported on native Windows QEMU; '
+            'use --gdb-port on Windows or pass --wsl/--wsl-distro for WSL2'
+        )
+    if args.program_args and (args.bare or args.system or args.test):
+        parser.error('program arguments after -- apply only to user-mode runs')
+    if not args.test and not args.system and not args.target:
+        parser.error('missing target binary path')
+    if args.test and args.target:
+        parser.error('positional target cannot be combined with --test')
+    if (args.profile or args.filter) and not args.test:
+        parser.error('--profile and --filter require --test')
+    if args.connect and not args.debug:
+        parser.error('--connect requires --debug')
+    if args.mode and not args.bare:
+        parser.error('--mode requires --bare')
+    system_only = (
+        args.machine,
+        args.kernel,
+        args.disk,
+        args.initrd,
+        args.firmware,
+        args.kernel_args is not None,
+        args.ssh_port,
+        args.virtualization,
+    )
+    if any(system_only) and not args.system:
+        parser.error(
+            '--machine, --kernel, --disk, --initrd, --firmware, --kernel-args, '
+            '--ssh-port, and --virtualization require --system'
+        )
+    qemu_system_only = (
+        args.qemu,
+        args.memory,
+        args.graphics,
+        args.qemu_arg,
+        args.accel != 'tcg',
+    )
+    if any(qemu_system_only) and not (args.bare or args.system):
+        parser.error(
+            '--qemu, --accel, --memory, --graphics, and --qemu-arg require --bare or --system'
+        )
+    if args.sysroot and (args.bare or args.system):
+        parser.error('--sysroot applies to user-mode runs only')
+    if args.test and (args.debug or args.debugger or args.connect or args.socket or args.gdb_port):
+        parser.error('debugger options cannot be combined with --test')
+    if args.system and (args.debug or args.debugger):
+        parser.error('--system uses --socket or --gdb-port instead of --debug/--debugger')
+    if args.native and (args.socket or args.gdb_port or args.sysroot or args.cpu):
+        parser.error('--native cannot be combined with --socket, --gdb-port, --sysroot, or --cpu')
 
 
 def parse_args(argv):
@@ -652,20 +913,87 @@ def parse_args(argv):
     parser.add_argument('--profile', choices=MODES, help='test one built configuration (--test)')
     parser.add_argument('--filter', help='test one program path in the manifest (--test)')
 
+    # Explicit WSL2 delegation (Windows host only; never used unless explicitly requested)
+    parser.add_argument(
+        '--wsl',
+        action='store_true',
+        help='explicitly delegate execution to the default WSL2 distribution (Windows host only)',
+    )
+    parser.add_argument(
+        '--wsl-distro',
+        metavar='DISTRO',
+        help='explicitly delegate execution to a named WSL2 distribution (Windows host only)',
+    )
+    parser.add_argument(
+        '--wsl-dir',
+        help=(
+            f'repository directory inside WSL2 (default: ~/.cache/{ROOT.name}; '
+            'requires --wsl or --wsl-distro)'
+        ),
+    )
+
     complete(parser)
     end = argv.index('--') if '--' in argv else len(argv)
     args = parser.parse_args(argv[:end])
     args.program_args = argv[end + 1 :]
-    if args.program_args and (args.bare or args.system or args.test):
-        parser.error('program arguments after -- apply only to user-mode runs')
-    if not args.test and not args.system and not args.target:
-        parser.error('missing target ELF path')
+    validate_args(parser, args)
     return args
 
 
+def strip_wsl_args(argv):
+    result = []
+    idx = 0
+    while idx < len(argv):
+        word = argv[idx]
+        if word == '--':
+            result.extend(argv[idx:])
+            break
+        if word == '--wsl':
+            idx += 1
+            continue
+        if word in ('--wsl-distro', '--wsl-dir'):
+            idx += 2
+            continue
+        if word.startswith(('--wsl-distro=', '--wsl-dir=')):
+            idx += 1
+            continue
+        result.append(word)
+        idx += 1
+    return result
+
+
+def run_in_wsl(args, raw_argv):
+    wsl = [tool('wsl')]
+    if args.wsl_distro:
+        wsl += ['-d', args.wsl_distro]
+    remote_dir = args.wsl_dir or f'~/.cache/{ROOT.name}'
+    if not (remote_dir == '~' or remote_dir.startswith('~/') or remote_dir.startswith('/')):
+        raise ValueError(f'--wsl-dir must be an absolute path or start with ~/, not {remote_dir!r}')
+    forwarded = strip_wsl_args(raw_argv)
+    launcher = (
+        'case "$1" in '
+        '"~") d="$HOME" ;; '
+        '"~/"*) d="$HOME/${1#"~/"}" ;; '
+        '/*) d="$1" ;; '
+        '*) echo "error: invalid --wsl-dir: $1" >&2; exit 2 ;; '
+        'esac; '
+        'if [ ! -d "$d" ]; then '
+        'echo "error: WSL directory does not exist: $d '
+        '(build first with build.ps1 ... WSL)" >&2; exit 1; '
+        'fi; '
+        'cd "$d" && shift && exec python3 scripts/run.py "$@"'
+    )
+    env = os.environ.copy()
+    env['WSL_UTF8'] = '1'
+    return invoke([*wsl, '-e', 'sh', '-c', launcher, 'sh', remote_dir, *forwarded], env=env)
+
+
 def main():
-    args = parse_args(sys.argv[1:])
+    raw_argv = sys.argv[1:]
+    args = parse_args(raw_argv)
     try:
+        if args.wsl or args.wsl_distro:
+            return run_in_wsl(args, raw_argv)
         if args.test:
             return run_tests(args)
         if args.system:

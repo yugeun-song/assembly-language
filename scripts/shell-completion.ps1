@@ -28,3 +28,18 @@ Register-ArgumentCompleter -Native -CommandName 'build.ps1', './build.ps1', '.\b
         [System.Management.Automation.CompletionResult]::new($_)
     }
 }
+
+Register-ArgumentCompleter -Native -CommandName 'debug.ps1', './debug.ps1', '.\debug.ps1', 'build-debug.ps1', './build-debug.ps1', '.\build-debug.ps1' -ScriptBlock {
+    param($wordToComplete, $commandAst)
+
+    $prefix = $wordToComplete.Trim("'").Trim('"')
+    $flags = @(
+        '--native', '--qemu-user', '--bare', '--system', '--arch', '--debug', '--debugger',
+        '--sysroot', '--cpu', '--mode', '--qemu', '--accel', '--memory', '--graphics',
+        '--connect', '--socket', '--gdb-port', '--profile', '--wsl', '--wsl-distro', '--wsl-dir',
+        '-h', '--help'
+    )
+    $flags | Where-Object { $_ -like "$prefix*" } | ForEach-Object {
+        [System.Management.Automation.CompletionResult]::new($_)
+    }
+}

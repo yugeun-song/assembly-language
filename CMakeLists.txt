@@ -247,6 +247,19 @@ function(add_program path)
     endif()
     set(c_sources "${path}" ${ARG_SOURCES})
     list(FILTER c_sources INCLUDE REGEX "\\.c$")
+    if(IS_WINDOWS AND ARG_STDLIB AND NOT c_sources)
+        if(CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL$")
+            target_link_libraries(${target_id} PRIVATE
+                $<$<CONFIG:Debug>:msvcrtd;ucrtd;vcruntimed>
+                $<$<NOT:$<CONFIG:Debug>>:msvcrt;ucrt;vcruntime>
+            )
+        else()
+            target_link_libraries(${target_id} PRIVATE
+                $<$<CONFIG:Debug>:libcmtd;libucrtd;libvcruntimed>
+                $<$<NOT:$<CONFIG:Debug>>:libcmt;libucrt;libvcruntime>
+            )
+        endif()
+    endif()
     if(NOT c_sources)
         list(APPEND facts NO_C)
     endif()
