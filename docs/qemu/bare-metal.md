@@ -29,7 +29,9 @@ the payload without a Linux sysroot.
   python3 scripts/run.py --bare bin/riscv64-linux-clang/bare-metal/demo.elf
 ```
 
-The AArch64 example starts in EL1. The RISC-V example boots through OpenSBI into HS-mode.
+The first AArch64 command starts in Secure EL3 (`--mode el3`); omitting `BARE_MODE`
+(as in the `KEY=VALUE` example) defaults to EL1. The RISC-V example boots through
+OpenSBI into HS-mode.
 If the payload returns, the startup code parks the CPU. In the serial console,
 press **Ctrl+A**, then **X** to exit QEMU.
 

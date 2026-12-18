@@ -22,7 +22,7 @@ When the upstream coding style in [`c-programming`](https://github.com/yugeun-so
 | **5.20 GCC/Clang inline assembly** | One instruction per string literal; every string except the final one ends with `\n\t`; enforced automatically by `python3 scripts/tools.py check-asm` |
 | **6.1–6.10 Naming** | `snake_case` functions/variables/tags/labels, `UPPER_SNAKE_CASE` macros/enums, verb-first function names, `is_`/`has_`/`can_`/`should_` boolean names, `g_`/`gs_`/`s_` static storage prefixes, explicit `struct`/`enum` tags without `typedef` |
 | **7.1–7.11 Declarations & types** | Exact-width types from `<stdint.h>` (`uint64_t`, `uint32_t`, `int32_t`, `uintptr_t`) and `size_t` to eliminate LP64 vs LLP64 data-model drift across Unix and Windows |
-| **10.3 Pointer parameters** | Unmodified pointers default to `const T *`; parameters whose target is mutated carry the `mut_` prefix; function parameters themselves are never modified in place (`./build.sh params`, MISRA C:2012 Rule 17.8) |
+| **10.3 Pointer parameters** | Unmodified pointers default to `const T *`; parameters whose target is mutated carry the `mut_` prefix; function parameters themselves are never modified in place (MISRA C:2012 Rule 17.8) |
 | **14.1–14.4 Tooling** | `.clang-format`, `.editorconfig`, `.gitattributes`, `clang-tidy`, `clangd`, `cppcheck`, and compiler flag probing under `-Werror` |
 
 ### Assembly-Specific Style Extensions (`.S` and Inline Asm)
@@ -31,23 +31,16 @@ Put GAS examples in the architecture and topic directory for the instructions th
 
 `common/linkage.h` wraps its `__ASSEMBLER__` GAS macro block in `/* clang-format off */` so `clang-format` leaves assembler directives intact.
 
-1. **Standalone Assembly Executables vs C-Linked `.S` Modules**:
-   - **Pure Freestanding Assembly (Default)**: By default, `add_program(...)` builds without the C runtime or `libc` (`-ffreestanding -nostdlib -static`, `_start` entry point). Plain study files (`.S` or `.s`) do not need `common/linkage.h`, `SYM_LANDING_PAD`, or `SYM_GNU_NOTES`.
-   - **Hosted (`STDLIB`) `.S` Executables and C-Linked `.S` Modules**: Targets that genuinely require `glibc`/`stdlib` (such as C ABI interop or `printf` examples) opt in per target with `STDLIB` in `CMakeLists.txt`. Files that include `common/linkage.h` use `SYM_LANDING_PAD` (or `SYM_FUNC_START` / `SYM_FUNC_END`) and `SYM_GNU_NOTES` so Release keeps IBT/SHSTK or BTI markings and ELF/Mach-O/PE symbol rules stay consistent. Since RV32 and RV64 already live in separate `riscv/rv32/` and `riscv/rv64/` directories, RV32 sources write `lw`/`sw` directly and RV64 sources write `ld`/`sd` directly without indirection macros.
+1. **Freestanding by Default vs Hosted (`STDLIB`) Targets**:
+   - **Freestanding (default)**: Every `add_program(...)` target builds without the C runtime or `libc` (`-ffreestanding -nostdlib -static`, `_start` entry point, zero `crt1.o` or `libc` code). Plain study files (`.S` or `.s`) do not need `common/linkage.h`, `SYM_LANDING_PAD`, or `SYM_GNU_NOTES`.
+   - **Hosted (`STDLIB`, opt-in)**: Pass `STDLIB` in `CMakeLists.txt` only when a target genuinely requires `libc` or the C runtime (such as C ABI interop or `printf` demos). Files that include `common/linkage.h` use `SYM_LANDING_PAD` (or `SYM_FUNC_START` / `SYM_FUNC_END`) and `SYM_GNU_NOTES` so Release keeps IBT/SHSTK or BTI markings and ELF/Mach-O/PE symbol rules stay consistent. Because RV32 and RV64 live in separate `riscv/rv32/` and `riscv/rv64/` directories, write `lw`/`sw` directly in RV32 sources and `ld`/`sd` directly in RV64 sources without indirection macros.
 2. **4-Space Indentation in Assembly Files**: Both GAS and LLVM MC treat spaces and tabs identically as horizontal token delimiters. To keep `.c`, `.h`, `.S`, and `.s` uniform and avoid mixed tab/space diffs, standalone assembly files use 4-space indentation (`check-asm` rejects literal `\t` characters). Labels sit at column 1; instructions and directives sit at column 5 (4 spaces). Inside C inline assembly strings, keep `\n\t` per Section 5.20 so compiler-generated `.s` listings indent instructions cleanly.
 3. **Assembly Extensions (`.S` and `.s`)**: Use `.S` when C preprocessing (`#include`, `#define`) is needed and `.s` for raw GAS input without preprocessing. Both are assembled through the configured compiler driver (`gcc` or `clang`).
 4. **AT&T Syntax Default on `x86_64`**: Keep GAS default AT&T syntax (`op src, dst`, `%reg`, `$imm`) so GCC and Clang integrated assemblers behave identically without `.intel_syntax noprefix` symbol-lookup ambiguities.
-5. **Freestanding by Default vs `STDLIB` Opt-In**:
-   - **Policy**: Do not link `glibc`, `libc`, or C runtime startup objects unless a target genuinely cannot function without them (for example, C calling-convention / ABI interop, `printf`-based formatting demos, or C runtime integration).
-   - Every `add_program(...)` target builds freestanding (`-ffreestanding -nostdlib -static`, `_start` entry point, zero `crt1.o` or `libc` code) by default.
-   - Pass `STDLIB` to `add_program(...)` only on the specific targets that require the platform C runtime and standard library.
-6. **Intrinsic Origin Comments**:
-   - Every `#include` of an intrinsic or builtin header carries a trailing comment naming its [origin category](#intrinsic-origin-categories): `ISO C<ver> standard`, `arch vendor spec: <spec> (<compilers>)`, `compiler extension: <toolchain>`, or `third-party: <project>`.
-   - Files that use headerless compiler builtins (`__builtin_*`, `__atomic_*`) place a single-line comment after the `#include` block naming the toolchain (for example, `/* compiler extension: GCC/Clang __builtin_* (no header, not MSVC) */`).
 
 ## Intrinsic origin categories
 
-Compiler intrinsics and builtins come from compiler resource headers rather than `libc`. Every source using them labels their origin with one of four comments:
+Compiler intrinsics and builtins come from compiler resource headers rather than `libc`. Label every intrinsic `#include` with a trailing comment naming its origin category. For files that use headerless compiler builtins (`__builtin_*`, `__atomic_*`), place a single-line comment right after the `#include` block naming the toolchain (for example, `/* compiler extension: GCC/Clang __builtin_* (no header, not MSVC) */`).
 
 | Category | Examples | Comment format |
 |---|---|---|

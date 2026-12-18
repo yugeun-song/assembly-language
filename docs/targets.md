@@ -40,6 +40,7 @@ Although this repository aims to stay as architecture- and OS-independent as pos
 
 - **Common baselines**: Little-endian targets, GAS syntax (AT&T on `x86_64`), assembly invoked through the compiler driver (not raw `as`/`ld`), ELF DWARF with local symbols preserved in Debug and bare-metal builds (`-ggdb3`, `-Wa,-L`, `-Wl,--discard-none`), and ELF header/`PT_INTERP`/`PT_NOTE` validation in [scripts/run.py](../scripts/run.py).
 - **Global CLI overrides**: Pass `CC=`, `LD=`, `CFLAGS=`, `ASMFLAGS=`, `LDFLAGS=`, `MARCH=`, or `SYSROOT=` to `./build.sh`, or edit [CMakePresets.json](../CMakePresets.json) and [cmake/flags.cmake](../cmake/flags.cmake).
+- **Scope policy**: Bare-metal targets stay host-OS-independent (Linux, BSD, macOS, and Windows with an ELF cross toolchain and `qemu-system-<arch>`). User-mode targets assume Linux ELF. Multi-architecture (`x86_64`, `aarch64`, `riscv32`, `riscv64`), cross-builds, and QEMU user/system emulation are always preserved.
 - **Why user-mode assumes Linux while bare-metal is host-OS-independent**:
   - **Bare-metal** depends only on an ELF cross toolchain and `qemu-system-<arch>`, so it works identically on Linux, BSD, macOS, and Windows.
   - **macOS** forbids static (`-static`) user-mode binaries and does not expose a stable syscall ABI (`libSystem` is required).

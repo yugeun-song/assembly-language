@@ -11,7 +11,6 @@
 | `CFLAGS`, `ASMFLAGS`, `LDFLAGS` | Extra C, preprocessed assembly and linker arguments. |
 | `--sysroot` | Root for QEMU user-mode's loader and libraries when it differs from the compiler sysroot. |
 
-
 The build scripts, Visual Studio, and `cmake --preset` select the hosted
 toolchain through the same configure logic. For a Linux Clang cross build,
 CMake can derive the sysroot from the matching GCC toolchain. Pass
@@ -20,6 +19,7 @@ when running CMake directly. CMake uses the resolved C driver for assembly
 unless you set `CMAKE_ASM_COMPILER` explicitly. On Windows, CMake can use the
 Clang and Ninja installed by Visual Studio when they are absent from PATH.
 `build.ps1` can also find the CMake bundled with Visual Studio.
+
 ```sh
 ./build.sh debug aarch64-linux-clang TARGET=aarch64/abi/standalone_main \
   LIBC=glibc AS=external BINUTILS="$AARCH64_BINUTILS" LD=lld

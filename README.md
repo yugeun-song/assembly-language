@@ -22,12 +22,9 @@ tool is missing. Name an explicit preset to cross-build, including on macOS.
 
 The Debug profile keeps symbols for stepping through assembly. Sanitize needs target
 sanitizer runtimes. Release enables optimization and the hardening flags supported by the
-toolchain.
-
-`.S` and `.s` files receive the config flags without C-only `-fkeep-*`, `-fno-builtin`, or
-`-ffp-contract`. Programs build freestanding static binaries (`-ffreestanding -nostdlib -static`)
-by default; `STDLIB` opts a target into the C runtime and platform `libc`, `OPTIMIZED` adds `-O2`
-in all modes, and `NO_GPROF` omits `-pg`.
+toolchain. Programs build freestanding (`-ffreestanding -nostdlib -static`) by default; see
+[Build types](docs/building/commands.md#build-types) for `.S`/`.s` flag filtering and
+`STDLIB`, `OPTIMIZED`, and `NO_GPROF` options.
 
 ### Shell completion
 
@@ -62,14 +59,12 @@ when adding examples.
 
 ## Execution cases and OS scope
 
-- **Freestanding user-mode (default `add_program(...)`)**: Linux ELF `_start` static binaries (`-ffreestanding -nostdlib -static`) with zero `crt1.o`, `libc`, or boilerplate.
-- **Hosted user-mode (`add_program(... STDLIB)`)**: Opt-in only for targets that require `libc`/`glibc` or C runtime interop (`main`, `printf`).
-- **Bare-metal (`build.sh bare-build` + `scripts/run.py --bare`)**: Host-OS-independent bootable ELF payloads with full paging/VA mode selection (`BARE_ADDR_MODE`), custom load addresses (`BARE_LOAD_ADDRESS`), FP/SIMD/vector enabled, and board constraints managed in [boards.json](common/bare-metal/boards.json).
-- **Full-system QEMU (`scripts/run.py --system`)**: External guest kernels, firmware, or disk images.
+The repository supports four execution cases: freestanding user-mode (default `add_program(...)`),
+hosted user-mode (`STDLIB`), host-OS-independent bare-metal (`build.sh bare-build` +
+`scripts/run.py --bare`), and full-system QEMU (`scripts/run.py --system`).
 
-**Policy**: Bare-metal stays host-OS-independent (Linux, BSD, macOS, Windows with an ELF cross toolchain and `qemu-system-<arch>`). User-mode targets assume Linux ELF (acknowledging macOS/Windows limitations on static `-nostdlib` and `qemu-user`). Multi-architecture (`x86_64`, `aarch64`, `riscv32`, `riscv64`), cross-builds, and QEMU emulation are always preserved.
-
-For detailed per-case assumptions, implicit build defaults, OS limitations, and which files to edit to override them, see [Targets and assumptions](docs/targets.md#assumptions-and-dependencies-by-case).
+See [Targets and assumptions](docs/targets.md#assumptions-and-dependencies-by-case) for the
+canonical OS-scope policy, per-case assumptions, implicit build defaults, and override points.
 
 ## Documentation
 

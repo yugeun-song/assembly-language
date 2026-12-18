@@ -28,26 +28,21 @@ exist. Report skipped builds or tests with the reason.
 
 ## Platform and target scope
 
-- **Bare-metal must stay host-OS-independent**: Keep `bare-build`,
-  `common/bare-metal/`, and `scripts/run.py --bare` free of Linux-host-only
-  assumptions so they work on Linux, BSD, macOS, and Windows wherever an ELF
-  cross toolchain and `qemu-system-<arch>` are installed.
-- **User-mode assumes Linux**: Both default freestanding (`-nostdlib -static`)
-  and `STDLIB`/`glibc` user-mode programs target Linux ELF. Do not add fragile
-  workarounds to emulate static `-nostdlib` user binaries or `qemu-user` on
-  macOS or Windows; rely on `CONTAINER=`, `WSL`, or `--system` there.
-- **Never drop multi-architecture, cross-build, or QEMU emulation**: Preserve
-  `x86_64`, `aarch64`, `riscv32`, and `riscv64` targets, cross-build presets,
-  and QEMU user/system execution in every change.
+- Follow the canonical OS-scope and multi-architecture policy in
+  `docs/targets.md`: keep bare-metal host-OS-independent, keep user-mode on
+  Linux ELF (use `CONTAINER=`, `WSL`, or `--system` on macOS/Windows rather than
+  fragile workarounds), and preserve `x86_64`, `aarch64`, `riscv32`, `riscv64`,
+  cross-builds, and QEMU emulation in every change.
 - **Track upstream QEMU board memory maps in `common/bare-metal/boards.json`**:
   QEMU hardcodes `q35` and `virt` physical memory maps in its upstream C
   sources rather than an external config file. Keep `boards.json`,
   `common/bare-metal/layout.ld`, startup page tables, and docs aligned with
-  the latest upstream QEMU by measuring `info mtree -f` whenever QEMU updates or changes board layouts (add version-aware handling if an
-  upstream layout change breaks older QEMU). Always account for how `-m`
-  DRAM sizing affects the layout (such as the `x86_64` `q35` 2 GiB PCI MMIO
-  hole at `[0x80000000, 0xffffffff]`, high PCIe MMIO boundaries on `aarch64`
-  and `riscv`, and the startup initial identity-map span).
+  the latest upstream QEMU by measuring `info mtree -f` whenever QEMU updates
+  or changes board layouts (add version-aware handling if an upstream layout
+  change breaks older QEMU). Always account for how `-m` DRAM sizing affects
+  the layout (such as the `x86_64` `q35` 2 GiB PCI MMIO hole at
+  `[0x80000000, 0xffffffff]`, high PCIe MMIO boundaries on `aarch64` and
+  `riscv`, and the startup initial identity-map span).
 
 ## Sources
 
